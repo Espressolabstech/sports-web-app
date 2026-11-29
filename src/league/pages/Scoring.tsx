@@ -18,7 +18,9 @@ import { useTournament, type TournamentData } from '@league/hooks/use-tournament
 import { fmtPts, roundOf, TIE_BONUS, tieScore, type Discipline, type Tie } from '@league/lib/tournament';
 import { MatchSheet } from '@league/components/match-sheet';
 
-type ScoringSearch = { tie?: number; panel?: 'management'; section?: ManagementSection };
+type ScoringSearch = { tie?: number; round?: RoundView; panel?: 'management'; section?: ManagementSection };
+/** The round chip kept in the URL, so going back from a tie returns to the same round. */
+const parseRound = (v: string | null): RoundView => v === 'table' || v === 'SF' || v === 'F' ? v : ['1', '2', '3', '4', '5'].includes(String(v)) ? (Number(v) as RoundView) : 'all';
 /** The reference's /scoring search params, on react-router. */
 function useScoringSearch(defaultPanel: boolean) {
   const [params, setParams] = useSearchParams();
@@ -27,10 +29,11 @@ function useScoringSearch(defaultPanel: boolean) {
   const management = ['management', 'setup', 'league'].includes(String(panelParam));
   const sec = params.get('section');
   const section: ManagementSection = sec === 'teams' || sec === 'matchups' || sec === 'scores' || sec === 'rounds' ? sec : panelParam === 'setup' || defaultPanel ? 'teams' : 'rounds';
-  const search: ScoringSearch = { ...(Number.isInteger(n) && n > 0 ? { tie: n } : {}), ...(management ? { panel: 'management', section } : {}) };
+  const round = parseRound(params.get('round'));
+  const search: ScoringSearch = { ...(Number.isInteger(n) && n > 0 ? { tie: n } : {}), ...(round !== 'all' ? { round } : {}), ...(management ? { panel: 'management', section } : {}) };
   const navigate = ({ search: next }: { search: ScoringSearch }) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries(next)) if (v !== undefined) p.set(k, String(v));
+    for (const [k, v] of Object.entries(next)) if (v !== undefined && !(k === 'round' && v === 'all')) p.set(k, String(v));
     setParams(p);
   };
   return { search, navigate };
@@ -42,15 +45,15 @@ const statusLabel = (s: string) => s === 'live' ? 'Live' : s === 'done' ? 'Done'
 export function Scoring() {
   const d = useTournament();
   const notSetUp = d.view?.setUp === false;
-  const { search: { tie, panel, section }, navigate } = useScoringSearch(notSetUp);
+  const { search: { tie, round, panel, section }, navigate } = useScoringSearch(notSetUp);
   const league = useLeague();
   const current = d.ties.find(t => t.id === tie);
   return <TournamentShell kicker="THE COURT COLLECTIVE 2026 · HOSTS" title={current ? current.label.toUpperCase() : panel ? 'MANAGEMENT' : 'SCORER'} onReset={d.reload} ties={d.ties}
-    beforeHeading={current ? <TieBar tie={current} onBack={() => void navigate({ search: {} })} /> : undefined}
+    beforeHeading={current ? <TieBar tie={current} onBack={() => void navigate({ search: { round } })} /> : undefined}
     headerActions={league.organiser ? <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="tn-organiser-menu-trigger"><MenuIcon size={18} />Menu</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="pp-console tn-organiser-menu">
         <DropdownMenuLabel>Organiser</DropdownMenuLabel><DropdownMenuSeparator />
-        <DropdownMenuItem data-active={!panel} onSelect={() => void navigate({ search: {} })}><ChevronRight size={18} /><span>Scoring</span>{!panel && <Check size={15} />}</DropdownMenuItem>
+        <DropdownMenuItem data-active={!panel} onSelect={() => void navigate({ search: { round } })}><ChevronRight size={18} /><span>Scoring</span>{!panel && <Check size={15} />}</DropdownMenuItem>
         <DropdownMenuItem data-active={!!panel} onSelect={() => void navigate({ search: { panel: 'management', section: 'rounds' } })}><Settings2 size={18} /><span>Management</span>{panel && <Check size={15} />}</DropdownMenuItem>
         {leagueLinks.share.team && <><DropdownMenuSeparator /><DropdownMenuLabel>Share</DropdownMenuLabel>
           {([['Team page', leagueLinks.share.team], ['Public page', leagueLinks.share.public]] as const).map(([label, url]) => <DropdownMenuItem key={label} onSelect={() => window.open(url, '_blank', 'noopener')}><ExternalLink size={18} /><span>Open {label.toLowerCase()}</span></DropdownMenuItem>)}
@@ -62,7 +65,7 @@ export function Scoring() {
       {current ? <TieScreen d={d} tie={current} />
         : <>
           {panel ? <OrganiserManagement d={d} section={section ?? 'rounds'} onChange={next => void navigate({ search: { panel: 'management', section: next } })} />
-            : <TieList d={d} open={id => void navigate({ search: { tie: id } })} />}
+            : <TieList d={d} round={round ?? 'all'} setRound={r => void navigate({ search: { round: r } })} open={id => void navigate({ search: { tie: id, round } })} />}
         </>}
     </OrganiserGate>
   </TournamentShell>;
@@ -84,8 +87,7 @@ function TieBar({ tie, onBack }: { tie: Tie; onBack: () => void }) {
   </>;
 }
 
-function TieList({ d, open }: { d: TournamentData; open: (id: number) => void }) {
-  const [round, setRound] = useState<RoundView>('all');
+function TieList({ d, round, setRound, open }: { d: TournamentData; round: RoundView; setRound: (round: RoundView) => void; open: (id: number) => void }) {
   const list = d.ties.filter(t => round === 'all' || roundOf(t.id) === round)
     .sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live') || a.id - b.id);
   return <>
