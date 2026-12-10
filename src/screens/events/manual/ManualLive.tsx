@@ -199,7 +199,6 @@ export default function ManualLive() {
       <div className="min-h-screen pb-16" style={dashBg}>
         <header className="sticky top-0 z-30 backdrop-blur-xl" style={{ backgroundColor: "hsl(var(--event-ink) / 0.82)", borderBottom: "1px solid hsl(var(--event-on-ink) / 0.08)" }}>
           <div className="mx-auto flex max-w-[720px] items-center gap-3 px-4 py-3 sm:px-6">
-            <Link to="/events" aria-label="Back to tournaments" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={roundButton}><ArrowLeft className="h-5 w-5" /></Link>
             {logo ? <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" /> : null}
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-[18px] font-bold leading-tight tracking-tight" style={onInk}>{event.title}</h1>
