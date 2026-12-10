@@ -5,6 +5,8 @@ import { path } from './commanPaths';
 import { AuthWrapper, ProtectedComponentWrapper } from '../utils/wrapper';
 import Login from '../screens/Login';
 import Landing from '../screens/Landing';
+import HomePage from '../screens/PlayerHome/HomePage';
+import CourtCollectiveInsights from '../screens/PlayerHome/CourtCollectiveInsights';
 import ForVenues from '../screens/Landing/ForVenues';
 import Home from '../screens/home';
 import MyBookings from '../screens/MyBookings';
@@ -31,6 +33,12 @@ import AuctionPublic from '../screens/events/auction/AuctionPublic';
 import AuctionSquads from '../screens/events/auction/AuctionSquads';
 import ExternalRedirect from '../components/ExternalRedirect';
 import { TeamEventRoute } from '../screens/events/team/TeamRoute';
+import LaunchpadEvent from '../screens/events/launchpad/LaunchpadEvent';
+import RatingSurvey from '../screens/rating/RatingSurvey';
+import PlayerProfilePage from '../screens/PlayerProfile/ProfilePage';
+import ProfileDetailsPage from '../screens/PlayerProfile/ProfileDetailsPage';
+import ProfileEventsPage from '../screens/PlayerProfile/ProfileEventsPage';
+import ProfileAccountPage from '../screens/PlayerProfile/ProfileAccountPage';
 import config from '../config/config';
 
 const COURT_COLLECTIVE_SLUG = 'the-court-collective-2026-2026-10-31';
@@ -42,7 +50,15 @@ export const router = createBrowserRouter([
     },
     {
         path: path.home,
+        element: <HomePage />,
+    },
+    {
+        path: '/discover',
         element: <Landing />,
+    },
+    {
+        path: '/insights/the-court-collective-2026',
+        element: <CourtCollectiveInsights />,
     },
     {
         path: path.venues,
@@ -58,8 +74,15 @@ export const router = createBrowserRouter([
     },
     {
         path: path.profile,
-        element: <ProtectedComponentWrapper children={<MyProfile />} />,
+        element: <ProtectedComponentWrapper children={<PlayerProfilePage />} />,
     },
+    { path: '/profile/details', element: <ProtectedComponentWrapper children={<ProfileDetailsPage />} /> },
+    { path: '/profile/events', element: <ProtectedComponentWrapper children={<ProfileEventsPage />} /> },
+    { path: '/profile/account', element: <ProtectedComponentWrapper children={<ProfileAccountPage />} /> },
+    // The earlier profile screen: venue wallets, points packages and memberships.
+    { path: '/profile/wallets', element: <ProtectedComponentWrapper children={<MyProfile />} /> },
+    // Padel level questionnaire; ?returnTo=/path brings the player back after saving.
+    { path: '/rating', element: <ProtectedComponentWrapper children={<RatingSurvey />} /> },
     {
         path: path.wallets,
         element: <ProtectedComponentWrapper children={<Wallets />} />,
@@ -96,6 +119,8 @@ export const router = createBrowserRouter([
         path: path.events,
         element: <EventsList />,
     },
+    // The private Pickleball Launchpad: interest only, no sign-ups yet.
+    { path: '/events/pickleball-launchpad', element: <LaunchpadEvent /> },
     {
         path: path.eventRegister,
         element: <TeamEventRoute view="register"><EventRegister /></TeamEventRoute>,
