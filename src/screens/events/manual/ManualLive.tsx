@@ -235,7 +235,7 @@ export default function ManualLive() {
                     <button key={team.id} type="button" aria-pressed={team.id === squad.id} onClick={() => set({ team: team.id })}
                       className="flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold"
                       style={team.id === squad.id ? { ...soft, ...onInk, borderColor: `hsl(${team.colour})` } : { ...soft, ...onInkMuted }}>
-                      <TeamDot colour={team.colour} />{team.name}
+                      <TeamDot colour={team.colour} logo={team.logo} />{team.name}
                     </button>
                   ))}
                 </div>

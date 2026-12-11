@@ -89,7 +89,12 @@ export function SideSelect({ label, value, onChange, league, teams, places = tru
   );
 }
 
-export function TeamDot({ colour, size = 10 }: { colour: string; size?: number }) {
+/** The team's colour dot, or its logo (larger, so it stays readable) when the team has one. */
+export function TeamDot({ colour, size = 10, logo }: { colour: string; size?: number; logo?: string | null }) {
+  if (logo) {
+    const px = Math.max(size * 2, 22);
+    return <img src={logo} alt="" aria-hidden className="inline-block shrink-0 rounded-full object-cover" style={{ width: px, height: px, backgroundColor: "hsl(var(--event-on-ink) / 0.08)", boxShadow: `0 0 0 1.5px hsl(${colour})` }} />;
+  }
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, backgroundColor: `hsl(${colour})` }} />;
 }
 
