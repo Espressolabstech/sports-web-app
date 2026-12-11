@@ -28,8 +28,14 @@ const toEntry = (p: ManualPublicPlayer): LeagueEntry => ({
   event: {},
 });
 
-/** A team's mark in its own colour; a dashed ring while the side is still to be decided. */
+/** A team's logo, or its initials in its own colour; a dashed ring while the side is still to be decided. */
 function Badge({ team, size = 48 }: { team?: LeagueTeam; size?: number }) {
+  if (team?.logo) {
+    return (
+      <img src={team.logo} alt="" aria-hidden className="shrink-0 rounded-full object-cover"
+        style={{ width: size, height: size, backgroundColor: "hsl(var(--event-on-ink) / 0.08)", border: `1.5px solid hsl(${team.colour})` }} />
+    );
+  }
   return (
     <span aria-hidden className="flex shrink-0 items-center justify-center rounded-full font-extrabold tracking-tight"
       style={team
