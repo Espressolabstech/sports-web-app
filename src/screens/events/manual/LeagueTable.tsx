@@ -17,6 +17,8 @@ export default function LeagueTable() {
   const pick = (value: string) => setParams((prev) => { const p = new URLSearchParams(prev); p.set("table", value); return p; }, { replace: true });
   const group = Number(view);
   const rows = view !== "all" && group >= 0 && group < groups ? groupTable(league, group) : combinedTable(league);
+  // Head-to-head events (Pickleball Launchpad) show their rulebook's columns: match wins and bonuses instead of PD.
+  const rulebook = league.format.tiebreak === "headToHead";
   const winner = teamById(champion(league));
   const tabs: [string, string][] = [["all", "Combined"], ...Array.from({ length: groups }, (_, g): [string, string] => [String(g), `Group ${g + 1}`])];
 
@@ -52,7 +54,10 @@ export default function LeagueTable() {
               <th scope="col" className="py-3 font-semibold">Team</th>
               <th scope="col" className="w-10 py-3 text-right font-semibold"><abbr title="Ties played" className="no-underline">P</abbr></th>
               <th scope="col" className="w-10 py-3 text-right font-semibold"><abbr title="Ties won" className="no-underline">W</abbr></th>
-              <th scope="col" className="w-12 py-3 text-right font-semibold"><abbr title="Points difference: games won minus games lost" className="no-underline">PD</abbr></th>
+              {rulebook ? <>
+                <th scope="col" className="w-10 py-3 text-right font-semibold"><abbr title="Matches won" className="no-underline">MW</abbr></th>
+                <th scope="col" className="w-10 py-3 text-right font-semibold"><abbr title="Bonus points" className="no-underline">B</abbr></th>
+              </> : <th scope="col" className="w-12 py-3 text-right font-semibold"><abbr title="Points difference: games won minus games lost" className="no-underline">PD</abbr></th>}
               <th scope="col" className="w-16 py-3 pr-4 text-right font-semibold">Pts</th>
             </tr>
           </thead>
@@ -64,12 +69,15 @@ export default function LeagueTable() {
               return (
                 <tr key={row.teamId} className="border-t" style={hairline}>
                   <td className="py-3 pl-4">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-bold tabular-nums" style={medal ? { backgroundColor: medal, color: "hsl(var(--event-ink))" } : onInkMuted}>{i + 1}</span>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-bold tabular-nums" style={medal ? { backgroundColor: medal, color: "hsl(var(--event-ink))" } : onInkMuted} title={row.level ? "Level: the organisers decide" : undefined}>{row.level ? "=" : i + 1}</span>
                   </td>
                   <td className="max-w-0 py-3"><span className="flex items-center gap-2"><TeamDot colour={team.colour} logo={team.logo} /><span className="truncate text-[15px] font-semibold" style={onInk}>{team.name}</span></span></td>
                   <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{row.played}</td>
                   <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{row.tiesWon}</td>
-                  <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{signed(row.gamesFor - row.gamesAgainst)}</td>
+                  {rulebook ? <>
+                    <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{row.matchesWon}</td>
+                    <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{row.bonus}</td>
+                  </> : <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{signed(row.gamesFor - row.gamesAgainst)}</td>}
                   <td className="py-3 pr-4 text-right text-[16px] font-bold tabular-nums" style={onInk}>{row.points}</td>
                 </tr>
               );
@@ -77,7 +85,9 @@ export default function LeagueTable() {
           </tbody>
         </table>
       </Panel>
-      <p className="text-[12.5px] leading-snug" style={onInkMuted}>Level on points? Ties won decide it, then matches won, then match points difference, then PD (games won minus games lost).</p>
+      <p className="text-[12.5px] leading-snug" style={onInkMuted}>{rulebook
+        ? `Level on points? Ties won decide it, then the result between the two teams. Teams still level (they never met, or three or more) are marked “=” and a tie-breaker match decides.`
+        : "Level on points? Ties won decide it, then matches won, then match points difference, then PD (games won minus games lost)."}</p>
     </div>
   );
 }

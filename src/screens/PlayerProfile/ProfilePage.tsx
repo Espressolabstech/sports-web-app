@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, ChevronRight, Pencil, Plus, Settings, Trophy, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronRight, ClipboardCheck, Pencil, Plus, Settings, Trophy, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { cn } from "../../utils/twMerge";
 import { SPORTS, initials, isVerified, nameLines, profileStats, type SportSummary } from "./player-profile";
 import { ink, onInk, onInkMuted, accentBg } from "../events/manual/lib/event-theme";
@@ -176,6 +176,12 @@ export default function ProfilePage() {
           </section>
         )}
         <nav aria-label="Profile" className={cn(liquidCls, "divide-y px-1")} style={liquid}>
+          {/* The padel self-assessment: easy to find, not only inside the Sports section of the profile editor. */}
+          {(() => {
+            const padel = sports.find((x) => x.sport === "padel");
+            const rated = padel && (padel.level || padel.rating !== undefined);
+            return <NavRow to="/rating" icon={ClipboardCheck} title="Padel self-assessment" text={rated ? [padel.level, padel.rating?.toFixed(1)].filter(Boolean).join(" · ") + " · retake or see details" : "Find your padel level in two minutes"} />;
+          })()}
           <NavRow to="/profile/details" icon={UserRound} title="Full profile details" text={`${completion}% complete`} percent={completion} />
           <NavRow to="/profile/events" icon={Trophy} title="Past events" text={profile.events.length ? `${profile.events.length} played${verified ? ` · ${verified} PlayPass Verified` : ""}` : "Add the events you've played"} />
           <NavRow to="/profile/wallets" icon={Wallet} title="Wallets, points and memberships" text="Your venue credits and packages" />
