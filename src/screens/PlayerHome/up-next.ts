@@ -36,10 +36,22 @@ export function pickUpNext(events: HomeEvent[], signedIn: boolean, override?: st
     return { state: signedIn ? 'quiet' : 'profile' };
 }
 
+/**
+ * The phase as the homepage should show it: an event still marked upcoming is live on its day, until it ends.
+ * (A host often never switches an event to live, so the date and time decide.)
+ */
+function phaseByTime(e: TournamentEvent, now: number): HomeEvent['phase'] {
+    if (e.phase !== 'upcoming') return e.phase;
+    const dayStart = new Date(e.start);
+    dayStart.setHours(0, 0, 0, 0);
+    const end = e.end.getTime();
+    return !Number.isNaN(end) && now >= dayStart.getTime() && now < end ? 'live' : 'upcoming';
+}
+
 const firstSentence = (text: string) => text.trim().split(/(?<=[.!?])\s/)[0] ?? '';
 
 /** The events /events lists, reduced to what the homepage card shows. */
-export function homeEvents(events: TournamentEvent[]): HomeEvent[] {
+export function homeEvents(events: TournamentEvent[], now = Date.now()): HomeEvent[] {
     return events.map((e) => ({
         slug: e.slug,
         title: e.title,
@@ -50,7 +62,8 @@ export function homeEvents(events: TournamentEvent[]): HomeEvent[] {
         price: e.priceInr,
         per: e.eventType === 'team' ? 'team' : 'player',
         scored: !e.eventType || e.eventType === 'individual',
-        phase: e.phase,
-        open: e.registrationOpen !== false,
+        phase: phaseByTime(e, now),
+        // An event whose day has passed is no longer open for sign-ups, whatever the server's phase says.
+        open: e.registrationOpen !== false && !(e.end.getTime() < now),
     }));
 }
