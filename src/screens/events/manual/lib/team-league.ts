@@ -3,8 +3,21 @@
 // Adapted from The Court Collective's scoring rules, with the fixed constants turned into format data.
 import robin from "roundrobin";
 
+/** The shared player level ladder, lowest first (kept in step with the player cards). */
+export const LEVELS = ["Beginner", "Beginner+", "Intermediate", "Intermediate+", "Advanced", "Advanced+", "Pro"];
+/** Indian mobile numbers: the last ten digits, however the number was typed. Empty when it isn't one. */
+export function normalisePhone(input: string): string {
+  const digits = input.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  return /^[6-9]\d{9}$/.test(digits) ? digits : "";
+}
+
 export type LeagueSport = "Padel" | "Pickleball";
-export type Discipline = { id: string; name: string; sport: LeagueSport; kind: "singles" | "doubles"; points: number };
+export type WhoGender = "men" | "women" | "mixed";
+/** by level: max is a position on the shared level ladder (LEVELS), always per player. by rating: max is a rating number, per player or for the pair together. */
+export type WhoSkill = { by: "level" | "rating"; max: number; scope: "each" | "pair" };
+/** Who may play a match. Absent, or with neither part, means anyone. */
+export type Who = { gender?: WhoGender; skill?: WhoSkill };
+export type Discipline = { id: string; name: string; sport: LeagueSport; kind: "singles" | "doubles"; points: number; who?: Who };
 export type Knockout = "none" | "final" | "semis";
 export type ParticipantType = "teams" | "individuals";
 /** participantType: teams are squads; individuals are solo players or fixed pairs. meetings: how many times teams in a group play each other (1 when missing). One group means a single table with no group stage. */
@@ -12,8 +25,10 @@ export type ParticipantType = "teams" | "individuals";
 export type BonusRule = "win" | "sweep";
 export type LeagueFormat = { participantType?: ParticipantType; teamCount: number; groups: number; disciplines: Discipline[]; tieBonus: number; bonusRule?: BonusRule; crossover: boolean; knockout: Knockout; meetings?: 1 | 2 };
 /** colour is an HSL triplet, e.g. "178 62% 50%". group is 0-based. */
-/** logo: an image URL shown in place of the colour dot, when the team has one. */
-export type LeagueTeam = { id: string; name: string; colour: string; group: number; playerIds: string[]; logo?: string };
+/** The person who sets a team's line-ups: phone is a ten-digit mobile number, unique within the event. */
+export type TeamContact = { name: string; phone: string };
+/** logo: the team's own image (URL or data URI); screens fall back to initials without one. */
+export type LeagueTeam = { id: string; name: string; colour: string; group: number; playerIds: string[]; contact?: TeamContact; logo?: string };
 /** friendly: played and scored, but counts in no table and decides nothing. */
 export type TieStage = "group" | "cross" | "semi" | "final" | "friendly";
 /** Where a team in a later tie comes from, until the earlier results decide it. */
@@ -29,7 +44,8 @@ export type TieSide = string | Seed;
 /** A tie's line-up lock. lockedAt: when it locked. unlocked: the host reopened it, so the round's time no longer locks it. */
 export type TieLock = { lockedAt?: string; unlocked?: boolean };
 /** One team's line-up for a tie: the players in each match, by match id. */
-export type LineupRec = { spots: Record<string, string[]>; autoFilled?: boolean; changedAfterLock?: boolean };
+/** hostException: the host saved it although it breaks a match's rule. confirmedAt: the team's contact confirmed it. reopened: it was confirmed, then edited and not confirmed again. */
+export type LineupRec = { spots: Record<string, string[]>; autoFilled?: boolean; changedAfterLock?: boolean; confirmedAt?: string; reopened?: boolean; hostException?: boolean };
 /** roundLocks: the host's lock-in time (ISO) per round number. lineups are keyed by lineupKey(tie, side). */
 export type League = {
   format: LeagueFormat; formatSet: boolean; teams: LeagueTeam[]; ties: LeagueTie[]; matches: LeagueMatch[]; timer?: LeagueTimer;
@@ -45,13 +61,13 @@ export const COURT_COLLECTIVE_FORMAT: LeagueFormat = {
   teamCount: 8,
   groups: 2,
   disciplines: [
-    { id: "padel_inter", sport: "Padel", kind: "doubles", name: "Intermediate Doubles (GN)", points: 10 },
-    { id: "padel_mixed", sport: "Padel", kind: "doubles", name: "Open Mixed Doubles", points: 15 },
-    { id: "padel_mens", sport: "Padel", kind: "doubles", name: "Open Men's Doubles", points: 15 },
-    { id: "pb_singles", sport: "Pickleball", kind: "singles", name: "Open Men's Singles", points: 10 },
-    { id: "pb_inter", sport: "Pickleball", kind: "doubles", name: "Intermediate Doubles (GN)", points: 10 },
-    { id: "pb_mixed", sport: "Pickleball", kind: "doubles", name: "Open Mixed Doubles", points: 15 },
-    { id: "pb_mens", sport: "Pickleball", kind: "doubles", name: "Open Men's Doubles", points: 15 },
+    { id: "padel_inter", sport: "Padel", kind: "doubles", name: "Intermediate Doubles (GN)", points: 10, who: { skill: { by: "level", max: 2, scope: "each" } } },
+    { id: "padel_mixed", sport: "Padel", kind: "doubles", name: "Open Mixed Doubles", points: 15, who: { gender: "mixed" } },
+    { id: "padel_mens", sport: "Padel", kind: "doubles", name: "Open Men's Doubles", points: 15, who: { gender: "men" } },
+    { id: "pb_singles", sport: "Pickleball", kind: "singles", name: "Open Men's Singles", points: 10, who: { gender: "men" } },
+    { id: "pb_inter", sport: "Pickleball", kind: "doubles", name: "Intermediate Doubles (GN)", points: 10, who: { skill: { by: "level", max: 2, scope: "each" } } },
+    { id: "pb_mixed", sport: "Pickleball", kind: "doubles", name: "Open Mixed Doubles", points: 15, who: { gender: "mixed" } },
+    { id: "pb_mens", sport: "Pickleball", kind: "doubles", name: "Open Men's Doubles", points: 15, who: { gender: "men" } },
   ],
   tieBonus: 10,
   crossover: true,
@@ -75,7 +91,10 @@ export function normaliseFormat(f: LeagueFormat): LeagueFormat {
   return {
     participantType: f.participantType === "individuals" ? "individuals" : "teams",
     teamCount, groups,
-    disciplines: f.disciplines.slice(0, MAX_DISCIPLINES).map((d) => ({ ...d, name: d.name.trim() || "Match", points: clamp(d.points, 1, 100) })),
+    disciplines: f.disciplines.slice(0, MAX_DISCIPLINES).map(({ who: rule, ...d }) => {
+      const who = cleanWho(rule, d.kind);
+      return { ...d, name: d.name.trim() || "Match", points: clamp(d.points, 1, 100), ...(who ? { who } : {}) };
+    }),
     tieBonus: Math.min(100, Math.max(0, Math.round(f.tieBonus) || 0)),
     bonusRule: f.bonusRule === "sweep" ? "sweep" : "win",
     crossover: f.crossover && canCrossover({ teamCount, groups }),
@@ -109,12 +128,99 @@ export const applyTemplate = (f: LeagueFormat, t: StructureTemplate): LeagueForm
   normaliseFormat({ ...f, ...t.apply, teamCount: Math.max(f.teamCount, t.id === "collective" ? Math.ceil(Math.max(f.teamCount, t.minTeams) / 4) * 4 : t.minTeams) });
 
 const doubles = (sport: LeagueSport, names: string[], points: number[]): Discipline[] =>
-  names.map((name, i) => ({ id: `${sport === "Padel" ? "pd" : "pb"}_${i + 1}_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, sport, kind: "doubles", name, points: points[i] }));
+  names.map((name, i) => { const who = suggestWho(name, "doubles"); return { id: `${sport === "Padel" ? "pd" : "pb"}_${i + 1}_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, sport, kind: "doubles" as const, name, points: points[i], ...(who ? { who } : {}) }; });
 /** Ready-made lists of the matches in a tie for one sport. */
 export const tiePresets = (sport: LeagueSport): { id: string; name: string; disciplines: Discipline[] }[] => [
   { id: "three", name: "3 matches", disciplines: doubles(sport, ["Men's Doubles", "Women's Doubles", "Mixed Doubles"], [10, 10, 10]) },
   { id: "five", name: "5 matches", disciplines: doubles(sport, ["Men's Doubles 1", "Men's Doubles 2", "Women's Doubles", "Mixed Doubles", "Open Doubles"], [10, 10, 10, 15, 15]) },
 ];
+
+/** A format in one line, e.g. "8 teams · 2 groups · crossover · semis · 7 matches". */
+export function formatSummary(f: LeagueFormat): string {
+  const unit = f.participantType === "individuals" ? "entries" : "teams";
+  return [
+    `${f.teamCount} ${unit}`, f.groups === 1 ? "one table" : `${f.groups} groups`, f.meetings === 2 ? "play twice" : "", f.crossover ? "crossover" : "",
+    f.knockout === "semis" ? "semis" : f.knockout === "final" ? "final" : "", `${f.disciplines.length} ${f.disciplines.length === 1 ? "match" : "matches"}`,
+  ].filter(Boolean).join(" · ");
+}
+
+/* ── Who can play a match ───────────────────────────────── */
+// Rules are data on each match. The league only stores player ids, so every check takes a lookup of what is known about a player.
+
+/** What a rule can be checked against: gender is "Male", "Female" or "Other"; rating and level are for the match's sport. */
+export type PlayerFacts = { gender?: string; rating?: number; level?: string };
+export type FactsOf = (playerId: string, sport: LeagueSport) => PlayerFacts | undefined;
+export const RATING_CAP = { min: 1, max: 20 };
+
+/** A rule the checks can rely on: mixed and pair totals need two players, a level is on the ladder, an empty rule is no rule. */
+export function cleanWho(who: Who | undefined, kind: Discipline["kind"]): Who | undefined {
+  if (!who) return undefined;
+  const gender = who.gender === "men" || who.gender === "women" || (who.gender === "mixed" && kind === "doubles") ? who.gender : undefined;
+  let skill: WhoSkill | undefined;
+  if (who.skill?.by === "level" && Number.isFinite(who.skill.max)) skill = { by: "level", max: Math.min(LEVELS.length - 1, Math.max(0, Math.round(who.skill.max))), scope: "each" };
+  if (who.skill?.by === "rating" && Number.isFinite(who.skill.max)) skill = { by: "rating", max: Math.min(RATING_CAP.max, Math.max(RATING_CAP.min, Math.round(who.skill.max * 10) / 10)), scope: who.skill.scope === "pair" && kind === "doubles" ? "pair" : "each" };
+  return gender || skill ? { ...(gender ? { gender } : {}), ...(skill ? { skill } : {}) } : undefined;
+}
+/** The rule in a few words: "Anyone", "Mixed", "Men · pair total up to 7.0". */
+export function whoLabel(who?: Who): string {
+  const gender = who?.gender === "men" ? "Men" : who?.gender === "women" ? "Women" : who?.gender === "mixed" ? "Mixed" : "";
+  const k = who?.skill;
+  const skill = !k ? "" : k.by === "level" ? `up to ${LEVELS[k.max]}` : k.scope === "pair" ? `pair total up to ${k.max.toFixed(1)}` : `up to ${k.max.toFixed(1)}`;
+  return skill ? `${gender || "Anyone"} · ${skill}` : gender || "Anyone";
+}
+/** The rule a match's name suggests: "Mixed Doubles" → mixed, "Men's Doubles" → men, "Intermediate Doubles" → up to Intermediate. */
+export function suggestWho(name: string, kind: Discipline["kind"]): Who | undefined {
+  const text = name.toLowerCase();
+  const gender: WhoGender | undefined = /mixed/.test(text) ? "mixed" : /women|ladies|girls/.test(text) ? "women" : /\bmen|\bboys/.test(text) ? "men" : undefined;
+  const level = [...LEVELS].sort((a, b) => b.length - a.length).find((l) => text.includes(l.toLowerCase()));
+  return cleanWho({ gender, ...(level ? { skill: { by: "level", max: LEVELS.indexOf(level), scope: "each" } } : {}) }, kind);
+}
+/** Why a player can't take a place in a match beside the players already in it, or null when they can. */
+export function seatProblem(d: Discipline, others: string[], playerId: string, facts: FactsOf): string | null {
+  const who = d.who;
+  if (!who) return null;
+  const me = facts(playerId, d.sport) ?? {};
+  if (who.gender) {
+    if (!me.gender) return "No gender on file";
+    if (who.gender === "men" && me.gender !== "Male") return "Men only";
+    if (who.gender === "women" && me.gender !== "Female") return "Women only";
+    if (who.gender === "mixed") {
+      if (me.gender !== "Male" && me.gender !== "Female") return "Mixed needs one man and one woman";
+      if (others.some((id) => facts(id, d.sport)?.gender === me.gender)) return `Mixed needs one ${me.gender === "Male" ? "woman" : "man"}`;
+    }
+  }
+  const k = who.skill;
+  if (k?.by === "level") {
+    const rank = me.level ? LEVELS.indexOf(me.level) : -1;
+    if (rank < 0) return "No level on file";
+    if (rank > k.max) return `Above ${LEVELS[k.max]}`;
+  }
+  if (k?.by === "rating") {
+    if (typeof me.rating !== "number") return "No rating on file";
+    if (k.scope === "each" && me.rating > k.max) return `Above ${k.max.toFixed(1)}`;
+    if (k.scope === "pair") {
+      const total = me.rating + others.reduce((sum, id) => sum + (facts(id, d.sport)?.rating ?? 0), 0);
+      if (total > k.max) return others.length ? `Pair total would be ${total.toFixed(1)}` : `Above ${k.max.toFixed(1)}`;
+    }
+  }
+  return null;
+}
+/** What is wrong with the players picked for one match, in plain words. Empty when they all fit. */
+export const matchProblems = (d: Discipline, ids: string[], facts: FactsOf): string[] =>
+  [...new Set(ids.map((id) => seatProblem(d, ids.filter((x) => x !== id), id, facts)).filter((x): x is string => Boolean(x)))];
+const spotsProblems = (format: LeagueFormat, spots: Record<string, string[]>, facts: FactsOf) =>
+  format.disciplines.flatMap((d) => { const [problem] = matchProblems(d, spots[d.id] ?? [], facts); return problem ? [{ id: d.id, name: d.name, problem }] : []; });
+/** Squad members a rule can't be checked for, by what they lack. A player counts once per detail. */
+export function missingDetails(format: LeagueFormat, playerIds: string[], facts: FactsOf): { gender: string[]; level: string[]; rating: string[] } {
+  const out = { gender: new Set<string>(), level: new Set<string>(), rating: new Set<string>() };
+  for (const d of format.disciplines) for (const id of playerIds) {
+    const f = facts(id, d.sport) ?? {};
+    if (d.who?.gender && !f.gender) out.gender.add(id);
+    if (d.who?.skill?.by === "level" && !(f.level && LEVELS.includes(f.level))) out.level.add(id);
+    if (d.who?.skill?.by === "rating" && typeof f.rating !== "number") out.rating.add(id);
+  }
+  return { gender: [...out.gender], level: [...out.level], rating: [...out.rating] };
+}
 
 export const matchPoints = (f: LeagueFormat) => f.disciplines.reduce((sum, d) => sum + d.points, 0);
 /** Matches a team must win to take the tie: more than half. */
@@ -406,6 +512,8 @@ export const lineupFilled = (league: League, tie: LeagueTie, side: "a" | "b") =>
 };
 export const lineupComplete = (league: League, tie: LeagueTie, side: "a" | "b") =>
   league.format.disciplines.length > 0 && lineupFilled(league, tie, side) === league.format.disciplines.length;
+/** The matches in a team's line-up that break their "who can play" rule, one reason each. */
+export const lineupProblems = (league: League, tie: LeagueTie, side: "a" | "b", facts: FactsOf) => spotsProblems(league.format, lineupOf(league, tie, side).spots, facts);
 
 /** The round's lock-in time in milliseconds, or null when the host hasn't set one. */
 export const lockAt = (league: League, tie: Pick<LeagueTie, "round">): number | null => {
@@ -426,9 +534,9 @@ export const canViewLineups = (league: League, tie: LeagueTie, now: number) => B
 
 /**
  * Fills a line-up nobody finished: keep what was picked and fill the gaps; with nothing picked, copy the team's last complete line-up;
- * otherwise pick for them, sharing the matches round the squad.
+ * otherwise pick for them, sharing the matches round the squad. Only players who fit a match's rule are picked, so a place nobody fits stays empty.
  */
-export function autoFillLineup(league: League, tie: LeagueTie, side: "a" | "b"): Record<string, string[]> {
+export function autoFillLineup(league: League, tie: LeagueTie, side: "a" | "b", facts?: FactsOf): Record<string, string[]> {
   const team = teamOfSide(league, tie, side);
   const current = lineupOf(league, tie, side).spots;
   if (!team) return current;
@@ -437,31 +545,38 @@ export function autoFillLineup(league: League, tie: LeagueTie, side: "a" | "b"):
     const earlier = league.ties.filter((t) => t.id !== tie.id && t.round < tie.round && (t.a === team.id || t.b === team.id)).sort((x, y) => y.round - x.round);
     for (const t of earlier) {
       const s = t.a === team.id ? "a" : "b";
-      if (lineupComplete(league, t, s)) return lineupOf(league, t, s).spots;
+      if (lineupComplete(league, t, s) && !(facts && lineupProblems(league, t, s, facts).length)) return lineupOf(league, t, s).spots;
     }
   }
   const spots = Object.fromEntries(Object.entries(current).map(([id, ids]) => [id, [...ids]]));
   const used = new Map(team.playerIds.map((id): [string, number] => [id, 0]));
   Object.values(spots).flat().forEach((id) => used.set(id, (used.get(id) ?? 0) + 1));
   for (const d of league.format.disciplines) {
+    const fits = (others: string[]) => team.playerIds.filter((id) => !others.includes(id) && !(facts && seatProblem(d, others, id, facts))).sort((x, y) => used.get(x)! - used.get(y)!);
+    const add = (id: string) => { spots[d.id].push(id); used.set(id, used.get(id)! + 1); };
+    if (seatsOf(d) - spots[d.id].length === 2) {
+      // Two places to fill: take the first player who leaves room for a partner, so a rule on the pair never strands one of them.
+      const firsts = fits([]);
+      const first = firsts.find((id) => fits([id]).length) ?? firsts[0];
+      if (first) add(first);
+    }
     while (spots[d.id].length < seatsOf(d)) {
-      const next = team.playerIds.filter((id) => !spots[d.id].includes(id)).sort((x, y) => used.get(x)! - used.get(y)!)[0];
+      const next = fits(spots[d.id])[0];
       if (!next) break;
-      spots[d.id].push(next);
-      used.set(next, used.get(next)! + 1);
+      add(next);
     }
   }
   return spots;
 }
 
 /** Locks one tie now: any unfinished line-up is filled in first. A tie whose teams aren't known yet can't lock. */
-export function lockTie(league: League, tieId: string, now: number): League {
+export function lockTie(league: League, tieId: string, now: number, facts?: FactsOf): League {
   const tie = league.ties.find((t) => t.id === tieId);
   if (!tie || !tie.a || !tie.b || league.tieLocks?.[tieId]?.lockedAt) return league;
   const lineups = { ...league.lineups };
   for (const side of ["a", "b"] as const) {
     if (lineupComplete(league, tie, side)) continue;
-    lineups[lineupKey(tieId, side)] = { ...league.lineups?.[lineupKey(tieId, side)], spots: autoFillLineup(league, tie, side), autoFilled: true };
+    lineups[lineupKey(tieId, side)] = { ...league.lineups?.[lineupKey(tieId, side)], spots: autoFillLineup(league, tie, side, facts), autoFilled: true };
   }
   return { ...league, lineups, tieLocks: { ...league.tieLocks, [tieId]: { lockedAt: new Date(now).toISOString() } } };
 }
@@ -479,21 +594,21 @@ export function setRoundLock(league: League, round: number, iso: string | null):
   return { ...league, roundLocks, tieLocks };
 }
 /** Locks a whole round now through the existing timed lock, including future ties once their teams resolve. */
-export function lockRound(league: League, round: number, now: number): League {
+export function lockRound(league: League, round: number, now: number, facts?: FactsOf): League {
   if (!league.ties.some((tie) => tie.round === round)) return league;
-  return tickLocks(setRoundLock(league, round, new Date(now).toISOString()), now);
+  return tickLocks(setRoundLock(league, round, new Date(now).toISOString()), now, facts);
 }
 /** Reopens every tie in a round without removing its scheduled time, line-ups or results. */
 export function unlockRound(league: League, round: number): League {
   return league.ties.filter((tie) => tie.round === round).reduce((next, tie) => unlockTie(next, tie.id), league);
 }
 /** Locks every tie whose round time has passed. Returns the same league when nothing changes, so it is safe to run on a timer. */
-export function tickLocks(league: League, now: number): League {
+export function tickLocks(league: League, now: number, facts?: FactsOf): League {
   let next = league;
   for (const tie of league.ties) {
     const lock = next.tieLocks?.[tie.id];
     const at = lockAt(next, tie);
-    if (tie.a && tie.b && !lock?.lockedAt && !lock?.unlocked && at !== null && now >= at) next = lockTie(next, tie.id, now);
+    if (tie.a && tie.b && !lock?.lockedAt && !lock?.unlocked && at !== null && now >= at) next = lockTie(next, tie.id, now, facts);
   }
   return next;
 }
@@ -507,14 +622,14 @@ export function teamsToAutoFill(league: League, round: number, at: number, now: 
   }
   return [...out];
 }
-/** Saves a team's line-up. After the lock it is still saved, but marked as changed after the lock. */
-export function setLineup(league: League, tieId: string, side: "a" | "b", spots: Record<string, string[]>, now: number): League {
+/** The host's save: always kept. After the lock it is marked as changed after the lock; when it breaks a match's rule it is marked as a host exception. */
+export function setLineup(league: League, tieId: string, side: "a" | "b", spots: Record<string, string[]>, now: number, facts?: FactsOf): League {
   const tie = league.ties.find((t) => t.id === tieId);
   if (!tie || !tie[side]) return league;
   const key = lineupKey(tieId, side);
   const prev = league.lineups?.[key];
   const draft: League = { ...league, lineups: { ...league.lineups, [key]: { spots } } };
-  const rec: LineupRec = { spots: lineupOf(draft, tie, side).spots, ...(prev?.changedAfterLock || isLocked(league, tie, now) ? { changedAfterLock: true } : {}) };
+  const rec: LineupRec = { spots: lineupOf(draft, tie, side).spots, ...(prev?.changedAfterLock || isLocked(league, tie, now) ? { changedAfterLock: true } : {}), ...(facts && lineupProblems(draft, tie, side, facts).length ? { hostException: true } : {}) };
   return { ...league, lineups: { ...league.lineups, [key]: rec } };
 }
 /** Drops lock-in times, locks and line-ups that belong to rounds or ties no longer in the fixtures. */
@@ -529,6 +644,68 @@ export function tidyLocks(league: League): League {
   };
   const size = (m?: object) => Object.keys(m ?? {}).length;
   return size(next.roundLocks) === size(league.roundLocks) && size(next.tieLocks) === size(league.tieLocks) && size(next.lineups) === size(league.lineups) ? league : { ...league, ...next };
+}
+
+/* ── Team contacts and their line-ups ───────────────────── */
+// Modelled on The Court Collective's team sign-in: the host registers one mobile number per team,
+// and that contact picks and confirms the team's line-up until the round locks. After that only the host can change it.
+
+/** Saves the contacts the host typed. Teams left out keep theirs; a blank name and number removes one. Nothing is saved when any row is wrong. */
+export function setTeamContacts(league: League, input: Record<string, { name: string; phone: string }>): { league: League; error?: string } {
+  let error: string | undefined;
+  const rows = league.teams.map((team) => {
+    const row = input[team.id];
+    if (!row) return { team, contact: team.contact };
+    const name = row.name.trim(), raw = row.phone.trim();
+    if (!name && !raw) return { team, contact: undefined };
+    const phone = normalisePhone(raw);
+    if (!phone) error ??= `Enter a valid 10-digit mobile number for ${team.name}.`;
+    else if (!name) error ??= `Add the contact's name for ${team.name}.`;
+    return { team, contact: { name, phone } };
+  });
+  const owner = new Map<string, string>();
+  for (const { team, contact } of rows) {
+    if (!contact?.phone) continue;
+    const other = owner.get(contact.phone);
+    if (other) error ??= `${other} and ${team.name} can't share a mobile number.`;
+    owner.set(contact.phone, team.name);
+  }
+  if (error) return { league, error };
+  return { league: { ...league, teams: rows.map(({ team, contact }) => { const { contact: _old, ...rest } = team; return contact ? { ...rest, contact } : rest; }) } };
+}
+/** The team a mobile number signs in to, however the number was typed. */
+export const teamForPhone = (league: League, phone: string): LeagueTeam | undefined => {
+  const digits = normalisePhone(phone);
+  return digits ? league.teams.find((team) => team.contact?.phone === digits) : undefined;
+};
+/** Which side of a tie a team is on, or null when it isn't in it. */
+export const sideOfTeam = (tie: LeagueTie, teamId: string): "a" | "b" | null => (tie.a === teamId ? "a" : tie.b === teamId ? "b" : null);
+/**
+ * A team contact's own save. Refused (same league back) when the tie isn't theirs, its teams aren't known yet or it is locked.
+ * confirm needs every match filled with players who fit its rule; a change without confirming is kept as a draft.
+ */
+export function saveTeamLineup(league: League, tieId: string, teamId: string, spots: Record<string, string[]>, now: number, confirm = false, facts?: FactsOf): League {
+  const tie = league.ties.find((t) => t.id === tieId);
+  const side = tie ? sideOfTeam(tie, teamId) : null;
+  if (!tie || !side || !tie.a || !tie.b || isLocked(league, tie, now)) return league;
+  const key = lineupKey(tieId, side);
+  const prev = league.lineups?.[key];
+  const draft: League = { ...league, lineups: { ...league.lineups, [key]: { spots } } };
+  const clean = lineupOf(draft, tie, side).spots;
+  if (confirm && (!lineupComplete(draft, tie, side) || (facts && lineupProblems(draft, tie, side, facts).length))) return league;
+  const rec: LineupRec = confirm ? { spots: clean, confirmedAt: new Date(now).toISOString() } : { spots: clean, ...(prev?.confirmedAt || prev?.reopened ? { reopened: true } : {}) };
+  return { ...league, lineups: { ...league.lineups, [key]: rec } };
+}
+/** Where one team's line-up stands, as the team sees it. closed: the opponent isn't known yet. */
+export type TeamLineupState = "closed" | "empty" | "progress" | "complete" | "confirmed" | "locked" | "auto" | "changed";
+export function teamLineupState(league: League, tie: LeagueTie, side: "a" | "b", now: number): TeamLineupState {
+  if (!tie.a || !tie.b) return "closed";
+  const rec = lineupOf(league, tie, side);
+  if (isLocked(league, tie, now)) return rec.changedAfterLock ? "changed" : rec.autoFilled ? "auto" : "locked";
+  const filled = lineupFilled(league, tie, side);
+  if (!filled) return "empty";
+  if (!lineupComplete(league, tie, side)) return "progress";
+  return rec.confirmedAt ? "confirmed" : "complete";
 }
 
 /* ── Event stage ────────────────────────────────────────── */
