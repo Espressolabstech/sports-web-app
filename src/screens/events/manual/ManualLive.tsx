@@ -7,7 +7,7 @@ import { ArrowLeft, Check, ChevronRight, ListOrdered, Swords, Users } from "luci
 import { format } from "date-fns";
 import { AnimatedLoader } from "../../../components/AnimatedLoader";
 import { useEventLive } from "../../../lib/auction-live";
-import { canViewLineups, formatSports, lineupOf, roundName, seedLabel, tickLocks, tieMatches, tieScore, tieStatus, type LeagueTeam, type LeagueTie } from "./lib/team-league";
+import { canViewLineups, formatSports, lineupOf, matchProblems, roundName, seedLabel, tickLocks, tieMatches, tieScore, tieStatus, type FactsOf, type LeagueTeam, type LeagueTie } from "./lib/team-league";
 import { CardsScope, PlayerCard, type SportKey } from "./player-cards";
 import { SponsorRotator } from "./SponsorRotator";
 import { dashBg } from "./host-dashboard-ui";
@@ -55,7 +55,12 @@ export default function ManualLive() {
   useEventLive(slug || null, () => queryClient.invalidateQueries({ queryKey: ["manual-league-public", slug] }));
   const now = useNow();
   // Read-only: a round whose lock-in time has passed shows as locked here before the server's next tick.
-  const league = useMemo(() => (data ? tickLocks(data.league, now) : null), [data, now]);
+  // The public view has each player's gender only: enough for gender rules; the server checks levels with everything it knows.
+  const facts = useMemo((): FactsOf => {
+    const byId = new Map((data?.players ?? []).map((p) => [p.id, p.gender]));
+    return (id) => { const g = (byId.get(id) ?? "").trim().toLowerCase(); return { gender: g === "m" || g === "male" ? "Male" : g === "f" || g === "female" ? "Female" : g ? "Other" : undefined }; };
+  }, [data?.players]);
+  const league = useMemo(() => (data ? tickLocks(data.league, now, facts) : null), [data, now, facts]);
 
   const ctx = useMemo((): LeagueCtx | null => {
     if (!data || !league) return null;
@@ -181,6 +186,7 @@ export default function ManualLive() {
                         </small>
                         {names.length ? names.map((n) => <span key={n} className="mt-0.5 block truncate text-[14px] font-medium" style={onInk}>{n}</span>) : m ? null : <span className="mt-0.5 block text-[13px]" style={onInkMuted}>To be named</span>}
                         {reveal && rec.changedAfterLock ? <span className="mt-1 inline-block text-[11px] font-semibold" style={{ color: "hsl(var(--event-medal-gold))" }}>Changed after lock</span> : null}
+                        {reveal && rec.hostException && d.who && (d.who.skill || matchProblems(d, rec.spots[d.id] ?? [], facts).length) ? <span className="ml-1.5 mt-1 inline-block text-[11px] font-semibold" style={{ color: "hsl(var(--event-medal-gold))" }}>Host exception</span> : null}
                       </span>
                     );
                   })}

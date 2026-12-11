@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import LeagueTeam from '../screens/events/league/LeagueTeam';
+import TeamManager from '../screens/events/manual/TeamManager';
 import LeaguePublic from '../screens/events/league/LeaguePublic';
 import { path } from './commanPaths';
 import { AuthWrapper, ProtectedComponentWrapper } from '../utils/wrapper';
@@ -186,6 +187,8 @@ export const router = createBrowserRouter([
         element: <EventHostPreview />,
     },
     // Public auction pages: live screen (anyone) and team view (team users).
+    // Manual tournaments: the team contact's sign-in and line-ups (one link for every team; the number decides the team).
+    { path: '/events/:slug/team', element: <TeamManager /> },
     { path: '/events/:slug/league', element: <LeaguePublic /> },
     { path: '/events/:slug/league/team', element: <LeagueTeam /> },
     { path: '/league', element: <LeaguePublic slugOverride={COURT_COLLECTIVE_SLUG} /> },

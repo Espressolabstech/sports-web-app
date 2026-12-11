@@ -86,3 +86,35 @@ export const splitDate = (d?: string): [string, string] => {
   const m = (d || "").trim().match(/^(.*?)\s*(\d{4})$/);
   return m ? [m[1], m[2]] : [d || "", ""];
 };
+
+// ── Turning a stored level into a card rating ───────────────────────────────
+// A DUPR number is kept as the player's rating (4.999 shows as 4.9): no conversion to another scale.
+// Only the level name comes from it, using the bands Indian pickleball events group players by:
+// under 4.0 Intermediate, 4.0–4.5 Advanced, over 4.5 Advanced+.
+const DUPR_LEVELS: [from: number, level: string][] = [
+  [5.5, "Pro"], [4.5, "Advanced+"], [4.0, "Advanced"], [3.5, "Intermediate+"], [3.0, "Intermediate"], [2.5, "Beginner+"], [0, "Beginner"],
+];
+export const duprLevel = (dupr: number) => DUPR_LEVELS.find(([from]) => dupr >= from)?.[1] ?? "Beginner";
+/** One decimal, never rounded up: 4.999 stays 4.9. */
+export const oneDecimal = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
+
+const levelName = (rating: number) => LEVELS[Math.min(7, Math.max(1, Math.floor(rating))) - 1];
+
+/**
+ * A level as stored on a sign-up ("Intermediate+", "DUPR 4.21", "4.21", "5") -> what the card shows.
+ * A DUPR number is shown as the rating itself, to one decimal, with its level name.
+ */
+export function cardSportFromLevel(raw: string | null | undefined, sport: SportKey): { rating?: number; level?: string; hosts: number; selfLabel?: string; dupr?: number } | null {
+  const text = (raw ?? "").trim();
+  if (!text || /^(nr|not rated( yet)?|-)$/i.test(text)) return null;
+  const named = LEVELS.find((l) => l.toLowerCase() === text.toLowerCase()) ?? Object.keys(ABBR).find((l) => ABBR[l].toLowerCase() === text.toLowerCase());
+  if (named) return { level: named, hosts: 0 };
+  const num = Number(text.replace(/^dupr\s*/i, ""));
+  if (Number.isNaN(num)) return { level: text, hosts: 0 };
+  // Pickleball numbers are DUPR; a padel number is already a PlayPass rating.
+  if (sport === "pb" || /^dupr/i.test(text)) {
+    return { rating: oneDecimal(num), level: duprLevel(num), hosts: 0, selfLabel: "DUPR", dupr: num };
+  }
+  const rating = Math.min(7, Math.max(1, num));
+  return { rating, level: levelName(rating), hosts: 0 };
+}
