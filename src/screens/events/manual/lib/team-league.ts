@@ -12,7 +12,8 @@ export type ParticipantType = "teams" | "individuals";
 export type BonusRule = "win" | "sweep";
 export type LeagueFormat = { participantType?: ParticipantType; teamCount: number; groups: number; disciplines: Discipline[]; tieBonus: number; bonusRule?: BonusRule; crossover: boolean; knockout: Knockout; meetings?: 1 | 2 };
 /** colour is an HSL triplet, e.g. "178 62% 50%". group is 0-based. */
-export type LeagueTeam = { id: string; name: string; colour: string; group: number; playerIds: string[] };
+/** logo: an image URL shown in place of the colour dot, when the team has one. */
+export type LeagueTeam = { id: string; name: string; colour: string; group: number; playerIds: string[]; logo?: string };
 /** friendly: played and scored, but counts in no table and decides nothing. */
 export type TieStage = "group" | "cross" | "semi" | "final" | "friendly";
 /** Where a team in a later tie comes from, until the earlier results decide it. */
@@ -173,11 +174,12 @@ export const tieStatus = (league: League, tie: LeagueTie): TieStatus => {
 
 /* ── Tables ─────────────────────────────────────────────── */
 
-export type Standing = { teamId: string; played: number; tiesWon: number; points: number; against: number; matchesWon: number };
+/** gamesFor / gamesAgainst: games (or points, in pickleball) won and lost across every match; their difference is PD. */
+export type Standing = { teamId: string; played: number; tiesWon: number; points: number; against: number; matchesWon: number; gamesFor: number; gamesAgainst: number };
 
-/** Ranked by points, then ties won, then matches won, then points difference. */
+/** Ranked by points, then ties won, then matches won, then points difference, then game difference. */
 export function rankTeams(league: League, teamIds: string[], ties: LeagueTie[]): Standing[] {
-  const rows = new Map(teamIds.map((id): [string, Standing] => [id, { teamId: id, played: 0, tiesWon: 0, points: 0, against: 0, matchesWon: 0 }]));
+  const rows = new Map(teamIds.map((id): [string, Standing] => [id, { teamId: id, played: 0, tiesWon: 0, points: 0, against: 0, matchesWon: 0, gamesFor: 0, gamesAgainst: 0 }]));
   for (const t of ties) {
     const A = t.a ? rows.get(t.a) : undefined, B = t.b ? rows.get(t.b) : undefined;
     if (!A || !B) continue;
@@ -185,6 +187,7 @@ export function rankTeams(league: League, teamIds: string[], ties: LeagueTie[]):
     const s = tieScore(league.format, ms);
     A.points += s.a; A.against += s.b; A.matchesWon += s.winsA;
     B.points += s.b; B.against += s.a; B.matchesWon += s.winsB;
+    for (const m of ms) { A.gamesFor += m.a; A.gamesAgainst += m.b; B.gamesFor += m.b; B.gamesAgainst += m.a; }
     if (tieComplete(league.format, t, ms)) {
       A.played++; B.played++;
       if (s.winner === "a") A.tiesWon++; else if (s.winner === "b") B.tiesWon++;
@@ -193,7 +196,8 @@ export function rankTeams(league: League, teamIds: string[], ties: LeagueTie[]):
   const order = (id: string) => teamIds.indexOf(id);
   return [...rows.values()].sort((x, y) =>
     y.points - x.points || y.tiesWon - x.tiesWon || y.matchesWon - x.matchesWon ||
-    (y.points - y.against) - (x.points - x.against) || order(x.teamId) - order(y.teamId));
+    (y.points - y.against) - (x.points - x.against) || (y.gamesFor - y.gamesAgainst) - (x.gamesFor - x.gamesAgainst) ||
+    order(x.teamId) - order(y.teamId));
 }
 
 const groupTeams = (league: League, group: number) => league.teams.filter((t) => t.group === group).map((t) => t.id);

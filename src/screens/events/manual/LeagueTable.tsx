@@ -6,6 +6,9 @@ import { Panel, TeamDot, accentBg, hairline, onInk, onInkMuted, soft, useLeague 
 
 const MEDAL = ["hsl(var(--event-medal-gold))", "hsl(var(--event-medal-silver))", "hsl(var(--event-medal-bronze))"];
 
+/** PD with its sign: +2, 0, −3. */
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
 export default function LeagueTable() {
   const { league, teamById } = useLeague();
   const [params, setParams] = useSearchParams();
@@ -28,7 +31,7 @@ export default function LeagueTable() {
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: MEDAL[0], color: "hsl(var(--event-ink))" }}><Trophy className="h-5 w-5" /></span>
           <div className="min-w-0">
             <p className="text-[12px] font-semibold uppercase tracking-[0.14em]" style={{ color: MEDAL[0] }}>Champions</p>
-            <p className="flex items-center gap-2 truncate text-[20px] font-bold tracking-tight" style={onInk}><TeamDot colour={winner.colour} />{winner.name}</p>
+            <p className="flex items-center gap-2 truncate text-[20px] font-bold tracking-tight" style={onInk}><TeamDot colour={winner.colour} logo={winner.logo} />{winner.name}</p>
           </div>
         </div>
       ) : null}
@@ -49,6 +52,7 @@ export default function LeagueTable() {
               <th scope="col" className="py-3 font-semibold">Team</th>
               <th scope="col" className="w-10 py-3 text-right font-semibold"><abbr title="Ties played" className="no-underline">P</abbr></th>
               <th scope="col" className="w-10 py-3 text-right font-semibold"><abbr title="Ties won" className="no-underline">W</abbr></th>
+              <th scope="col" className="w-12 py-3 text-right font-semibold"><abbr title="Points difference: games won minus games lost" className="no-underline">PD</abbr></th>
               <th scope="col" className="w-16 py-3 pr-4 text-right font-semibold">Pts</th>
             </tr>
           </thead>
@@ -62,9 +66,10 @@ export default function LeagueTable() {
                   <td className="py-3 pl-4">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-bold tabular-nums" style={medal ? { backgroundColor: medal, color: "hsl(var(--event-ink))" } : onInkMuted}>{i + 1}</span>
                   </td>
-                  <td className="max-w-0 py-3"><span className="flex items-center gap-2"><TeamDot colour={team.colour} /><span className="truncate text-[15px] font-semibold" style={onInk}>{team.name}</span></span></td>
+                  <td className="max-w-0 py-3"><span className="flex items-center gap-2"><TeamDot colour={team.colour} logo={team.logo} /><span className="truncate text-[15px] font-semibold" style={onInk}>{team.name}</span></span></td>
                   <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{row.played}</td>
                   <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{row.tiesWon}</td>
+                  <td className="py-3 text-right text-[14px] tabular-nums" style={onInkMuted}>{signed(row.gamesFor - row.gamesAgainst)}</td>
                   <td className="py-3 pr-4 text-right text-[16px] font-bold tabular-nums" style={onInk}>{row.points}</td>
                 </tr>
               );
@@ -72,7 +77,7 @@ export default function LeagueTable() {
           </tbody>
         </table>
       </Panel>
-      <p className="text-[12.5px] leading-snug" style={onInkMuted}>Level on points? Ties won decide it, then matches won, then points difference.</p>
+      <p className="text-[12.5px] leading-snug" style={onInkMuted}>Level on points? Ties won decide it, then matches won, then match points difference, then PD (games won minus games lost).</p>
     </div>
   );
 }
