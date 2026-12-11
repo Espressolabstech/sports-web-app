@@ -12,7 +12,7 @@ import { leagueTeamToken } from "../../../lib/league-api";
 import { CardsScope, PlayerCard, cardSportFromLevel, shortName, type SportKey } from "./player-cards";
 import { CardsContext } from "./player-cards/parts";
 import {
-  autoFillLineup, canViewLineups, formatSports, isLocked, lineupComplete, lineupOf, lineupProblems, lockAt, normalisePhone, seatProblem, whoLabel, roundName, saveTeamLineup, seedLabel, sideOfTeam, teamLineupState, tickLocks,
+  autoFillLineup, canViewLineups, playsElsewhere, formatSports, isLocked, lineupComplete, lineupOf, lineupProblems, lockAt, normalisePhone, seatProblem, whoLabel, roundName, saveTeamLineup, seedLabel, sideOfTeam, teamLineupState, tickLocks,
   type Discipline, type FactsOf, type League, type LeagueSport, type LeagueTeam, type LeagueTie, type TeamLineupState,
 } from "./lib/team-league";
 import { fetchTeamView, saveTeamLineupRequest, sendTeamCode, signOutTeam, verifyTeamCode, type ManualTeamView } from "./team-api";
@@ -355,7 +355,7 @@ function TieLineup({ league, team, now, go, entries, facts, sports, save: saveLi
   const problems = lineupProblems(league, tie, side, facts);
   const ready = complete && !problems.length;
   // Why a player can't be added to a match: checked against the players who would stay beside them.
-  const blocked = (d: Discipline, id: string) => { const list = rec.spots[d.id]; return seatProblem(d, list.length < seatsOf(d) ? list : list.slice(1), id, facts); };
+  const blocked = (d: Discipline, id: string) => { const list = rec.spots[d.id]; return playsElsewhere(league.format, rec.spots, d.id, id) ?? seatProblem(d, list.length < seatsOf(d) ? list : list.slice(1), id, facts); };
   const toggle = (d: Discipline, id: string) => {
     const list = rec.spots[d.id];
     if (!list.includes(id) && blocked(d, id)) return;

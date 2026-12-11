@@ -157,6 +157,7 @@ export default function ManualLive() {
   const tieDetail = (tie: LeagueTie) => {
     const matches = tieMatches(league, tie.id);
     const reveal = canViewLineups(league, tie, now);
+    const decided = (tie.stage === "semi" || tie.stage === "final") && tieScore(league.format, matches).winner !== null;
     const players = (ids: string[] | undefined) => (ids ?? []).map((id) => ctx.entryOf(id)?.player.name ?? "").filter(Boolean);
     return (
       <section aria-label={`${sideName(tie, "a")} v ${sideName(tie, "b")}`} className="space-y-3">
@@ -166,7 +167,8 @@ export default function ManualLive() {
           {league.format.disciplines.map((d) => {
             const m = matches.find((x) => x.disciplineId === d.id);
             const result = !m ? "–" : m.outcome === "wo" ? "W/O" : m.outcome === "ret" ? "Ret." : `${m.a}–${m.b}`;
-            const sub = !m ? "To play" : m.outcome === "wo" ? "Walkover" : m.outcome === "ret" ? "Retired" : "Final";
+            // A knockout tie is over once a team has the wins it needs: the rest are not played.
+            const sub = !m ? (decided ? "Not played" : "To play") : m.outcome === "wo" ? "Walkover" : m.outcome === "ret" ? "Retired" : "Final";
             return (
               <li key={d.id} className="rounded-[20px] px-4 py-3.5" style={glass}>
                 <div className="flex items-center justify-between gap-3">

@@ -23,7 +23,14 @@ export type ParticipantType = "teams" | "individuals";
 /** participantType: teams are squads; individuals are solo players or fixed pairs. meetings: how many times teams in a group play each other (1 when missing). One group means a single table with no group stage. */
 /** "win": the tie winner gets the bonus. "sweep": only a team that wins every match in the tie gets it. */
 export type BonusRule = "win" | "sweep";
-export type LeagueFormat = { participantType?: ParticipantType; teamCount: number; groups: number; disciplines: Discipline[]; tieBonus: number; bonusRule?: BonusRule; crossover: boolean; knockout: Knockout; meetings?: 1 | 2 };
+/**
+ * Optional rulebook settings (all off unless set, so older events behave as before):
+ * onePerTie: each player plays at most one match in a tie.
+ * tiebreak "headToHead": level on points and ties won, two teams are split by their own result; three or more stay level for the organisers.
+ * fixedPairings: a seeded tie keeps the teams it was drawn with when an earlier score is corrected; the change is flagged instead (pairingChanges).
+ * knockoutWinByTwo: pickleball semi-finals and final are won by two points (12-10, 13-11 ...) instead of a golden point at 10-10.
+ */
+export type LeagueFormat = { participantType?: ParticipantType; teamCount: number; groups: number; disciplines: Discipline[]; tieBonus: number; bonusRule?: BonusRule; crossover: boolean; knockout: Knockout; meetings?: 1 | 2; onePerTie?: boolean; tiebreak?: "headToHead"; fixedPairings?: boolean; knockoutWinByTwo?: boolean };
 /** colour is an HSL triplet, e.g. "178 62% 50%". group is 0-based. */
 /** The person who sets a team's line-ups: phone is a ten-digit mobile number, unique within the event. */
 export type TeamContact = { name: string; phone: string };
@@ -100,6 +107,10 @@ export function normaliseFormat(f: LeagueFormat): LeagueFormat {
     crossover: f.crossover && canCrossover({ teamCount, groups }),
     knockout: f.knockout === "semis" && !canSemis({ teamCount }) ? "final" : f.knockout,
     meetings: f.meetings === 2 ? 2 : 1,
+    ...(f.onePerTie ? { onePerTie: true } : {}),
+    ...(f.tiebreak === "headToHead" ? { tiebreak: "headToHead" as const } : {}),
+    ...(f.fixedPairings ? { fixedPairings: true } : {}),
+    ...(f.knockoutWinByTwo ? { knockoutWinByTwo: true } : {}),
   };
 }
 /** Semi-finals need four teams to qualify. */
@@ -208,8 +219,19 @@ export function seatProblem(d: Discipline, others: string[], playerId: string, f
 /** What is wrong with the players picked for one match, in plain words. Empty when they all fit. */
 export const matchProblems = (d: Discipline, ids: string[], facts: FactsOf): string[] =>
   [...new Set(ids.map((id) => seatProblem(d, ids.filter((x) => x !== id), id, facts)).filter((x): x is string => Boolean(x)))];
-const spotsProblems = (format: LeagueFormat, spots: Record<string, string[]>, facts: FactsOf) =>
-  format.disciplines.flatMap((d) => { const [problem] = matchProblems(d, spots[d.id] ?? [], facts); return problem ? [{ id: d.id, name: d.name, problem }] : []; });
+/** With onePerTie: the other match in this tie a player is already picked for, as "Already in Men's Singles". */
+export function playsElsewhere(format: LeagueFormat, spots: Record<string, string[]>, disciplineId: string, playerId: string): string | null {
+  if (!format.onePerTie) return null;
+  const other = format.disciplines.find((d) => d.id !== disciplineId && (spots[d.id] ?? []).includes(playerId));
+  return other ? `Already in ${other.name}` : null;
+}
+const spotsProblems = (format: LeagueFormat, spots: Record<string, string[]>, facts?: FactsOf) =>
+  format.disciplines.flatMap((d) => {
+    const ids = spots[d.id] ?? [];
+    const twice = ids.some((id) => playsElsewhere(format, spots, d.id, id)) ? "A player can only play one match in a tie" : null;
+    const problem = (facts ? matchProblems(d, ids, facts)[0] : undefined) ?? twice;
+    return problem ? [{ id: d.id, name: d.name, problem }] : [];
+  });
 /** Squad members a rule can't be checked for, by what they lack. A player counts once per detail. */
 export function missingDetails(format: LeagueFormat, playerIds: string[], facts: FactsOf): { gender: string[]; level: string[]; rating: string[] } {
   const out = { gender: new Set<string>(), level: new Set<string>(), rating: new Set<string>() };
@@ -232,9 +254,13 @@ export const formatLocked = (league: League) => league.matches.length > 0;
 const isKnockout = (stage: TieStage) => stage === "semi" || stage === "final";
 /** Padel: first to 5 games in the league, 6 in knockouts. Pickleball: one game to 11. */
 export const targetFor = (sport: LeagueSport, stage: TieStage) => (sport === "Pickleball" ? 11 : isKnockout(stage) ? 6 : 5);
-export const maxScore = (sport: LeagueSport, stage: TieStage) => targetFor(sport, stage) + (sport === "Padel" ? 1 : 0);
-export function scoreRule(sport: LeagueSport, stage: TieStage) {
+/** Pickleball knockouts in a format with knockoutWinByTwo: no golden point, play on until two points clear. */
+const winByTwo = (sport: LeagueSport, stage: TieStage, f?: Pick<LeagueFormat, "knockoutWinByTwo">) => sport === "Pickleball" && isKnockout(stage) && Boolean(f?.knockoutWinByTwo);
+export const maxScore = (sport: LeagueSport, stage: TieStage, f?: Pick<LeagueFormat, "knockoutWinByTwo">) =>
+  winByTwo(sport, stage, f) ? 99 : targetFor(sport, stage) + (sport === "Padel" ? 1 : 0);
+export function scoreRule(sport: LeagueSport, stage: TieStage, f?: Pick<LeagueFormat, "knockoutWinByTwo">) {
   const g = targetFor(sport, stage);
+  if (winByTwo(sport, stage, f)) return "Game to 11 · win by 2";
   return sport === "Pickleball" ? "Game to 11 · golden point at 10–10" : `First to ${g} games · tie-break at ${g}–${g}`;
 }
 /** Every valid final score, as [winner, loser]. */
@@ -243,8 +269,13 @@ export function finalScores(sport: LeagueSport, stage: TieStage): [number, numbe
   if (sport === "Pickleball") return Array.from({ length: g }, (_, l): [number, number] => [g, l]);
   return [...Array.from({ length: g - 1 }, (_, l): [number, number] => [g, l]), [g + 1, g - 1], [g + 1, g]];
 }
-export const isValidFinal = (sport: LeagueSport, stage: TieStage, a: number, b: number) =>
-  finalScores(sport, stage).some(([w, l]) => (a === w && b === l) || (b === w && a === l));
+export function isValidFinal(sport: LeagueSport, stage: TieStage, a: number, b: number, f?: Pick<LeagueFormat, "knockoutWinByTwo">) {
+  if (winByTwo(sport, stage, f)) {
+    const w = Math.max(a, b), l = Math.min(a, b);
+    return Number.isInteger(w) && Number.isInteger(l) && l >= 0 && w <= 99 && (w === 11 ? l <= 9 : w > 11 && w - l === 2);
+  }
+  return finalScores(sport, stage).some(([w, l]) => (a === w && b === l) || (b === w && a === l));
+}
 
 /* ── Ties ───────────────────────────────────────────────── */
 
@@ -263,8 +294,9 @@ export function tieScore(f: LeagueFormat, matches: LeagueMatch[]) {
   // An even number of matches can finish level on wins: points decide it, and level points is a drawn tie.
   const winner: "a" | "b" | null = winsA >= need ? "a" : winsB >= need ? "b" : allDone && a !== b ? (a > b ? "a" : "b") : null;
   const earns = (wins: number) => (f.bonusRule === "sweep" ? allDone && wins === f.disciplines.length : true);
-  if (winner === "a" && earns(winsA)) a += f.tieBonus; else if (winner === "b" && earns(winsB)) b += f.tieBonus;
-  return { a, b, winsA, winsB, winner, allDone };
+  const bonusA = winner === "a" && earns(winsA) ? f.tieBonus : 0, bonusB = winner === "b" && earns(winsB) ? f.tieBonus : 0;
+  a += bonusA; b += bonusB;
+  return { a, b, winsA, winsB, winner, allDone, bonusA, bonusB };
 }
 
 /** League ties need every match; a knockout tie is over once it has a winner. */
@@ -281,18 +313,20 @@ export const tieStatus = (league: League, tie: LeagueTie): TieStatus => {
 /* ── Tables ─────────────────────────────────────────────── */
 
 /** gamesFor / gamesAgainst: games (or points, in pickleball) won and lost across every match; their difference is PD. */
-export type Standing = { teamId: string; played: number; tiesWon: number; points: number; against: number; matchesWon: number; gamesFor: number; gamesAgainst: number };
+/** bonus: tie-bonus points earned. level: with the head-to-head tiebreak, still level with two or more others (the organisers decide). */
+export type Standing = { teamId: string; played: number; tiesWon: number; points: number; against: number; matchesWon: number; gamesFor: number; gamesAgainst: number; bonus: number; level?: boolean };
 
-/** Ranked by points, then ties won, then matches won, then points difference, then game difference. */
+/** Ranked by points, then ties won, then matches won, then points difference, then game difference.
+ *  With the head-to-head tiebreak: points, then ties won, then the result between two level teams. Teams still level (never met, or three or more) keep seed order and are marked level. */
 export function rankTeams(league: League, teamIds: string[], ties: LeagueTie[]): Standing[] {
-  const rows = new Map(teamIds.map((id): [string, Standing] => [id, { teamId: id, played: 0, tiesWon: 0, points: 0, against: 0, matchesWon: 0, gamesFor: 0, gamesAgainst: 0 }]));
+  const rows = new Map(teamIds.map((id): [string, Standing] => [id, { teamId: id, played: 0, tiesWon: 0, points: 0, against: 0, matchesWon: 0, gamesFor: 0, gamesAgainst: 0, bonus: 0 }]));
   for (const t of ties) {
     const A = t.a ? rows.get(t.a) : undefined, B = t.b ? rows.get(t.b) : undefined;
     if (!A || !B) continue;
     const ms = tieMatches(league, t.id);
     const s = tieScore(league.format, ms);
-    A.points += s.a; A.against += s.b; A.matchesWon += s.winsA;
-    B.points += s.b; B.against += s.a; B.matchesWon += s.winsB;
+    A.points += s.a; A.against += s.b; A.matchesWon += s.winsA; A.bonus += s.bonusA;
+    B.points += s.b; B.against += s.a; B.matchesWon += s.winsB; B.bonus += s.bonusB;
     for (const m of ms) { A.gamesFor += m.a; A.gamesAgainst += m.b; B.gamesFor += m.b; B.gamesAgainst += m.a; }
     if (tieComplete(league.format, t, ms)) {
       A.played++; B.played++;
@@ -300,10 +334,38 @@ export function rankTeams(league: League, teamIds: string[], ties: LeagueTie[]):
     }
   }
   const order = (id: string) => teamIds.indexOf(id);
+  if (league.format.tiebreak === "headToHead") {
+    const sorted = [...rows.values()].sort((x, y) => y.points - x.points || y.tiesWon - x.tiesWon || order(x.teamId) - order(y.teamId));
+    for (let i = 0; i < sorted.length;) {
+      let j = i + 1;
+      while (j < sorted.length && sorted[j].points === sorted[i].points && sorted[j].tiesWon === sorted[i].tiesWon) j++;
+      if (j - i === 2) {
+        const x = sorted[i].teamId, y = sorted[i + 1].teamId, w = headToHead(league, ties, x, y);
+        if (w === y) [sorted[i], sorted[i + 1]] = [sorted[i + 1], sorted[i]];
+        // Never met (or split their meetings): a one-match tie-breaker decides, so both are marked level for the organisers.
+        else if (w === null && sorted[i].played > 0) for (let k = i; k < j; k++) sorted[k] = { ...sorted[k], level: true };
+      } else if (j - i > 2 && sorted[i].played > 0) for (let k = i; k < j; k++) sorted[k] = { ...sorted[k], level: true };
+      i = j;
+    }
+    return sorted;
+  }
   return [...rows.values()].sort((x, y) =>
     y.points - x.points || y.tiesWon - x.tiesWon || y.matchesWon - x.matchesWon ||
     (y.points - y.against) - (x.points - x.against) || (y.gamesFor - y.gamesAgainst) - (x.gamesFor - x.gamesAgainst) ||
     order(x.teamId) - order(y.teamId));
+}
+/** The team that won more of the finished ties between x and y; null when neither did (or they haven't met). */
+function headToHead(league: League, ties: LeagueTie[], x: string, y: string): string | null {
+  let wx = 0, wy = 0;
+  for (const t of ties) {
+    if (!((t.a === x && t.b === y) || (t.a === y && t.b === x))) continue;
+    const ms = tieMatches(league, t.id);
+    if (!tieComplete(league.format, t, ms)) continue;
+    const w = tieScore(league.format, ms).winner;
+    const team = w === "a" ? t.a : w === "b" ? t.b : null;
+    if (team === x) wx++; else if (team === y) wy++;
+  }
+  return wx > wy ? x : wy > wx ? y : null;
 }
 
 const groupTeams = (league: League, group: number) => league.teams.filter((t) => t.group === group).map((t) => t.id);
@@ -425,8 +487,10 @@ export function removeManualTie(league: League, tieId: string): League {
   return tidyLocks(resolveTies({ ...league, ties: league.ties.filter((t) => t.id !== tieId) }));
 }
 
-/** Fills the teams of later ties as soon as earlier results decide them. A tie that already has a score keeps its teams. */
-export function resolveTies(league: League): League {
+/** Fills the teams of later ties as soon as earlier results decide them. A tie that already has a score keeps its teams.
+ *  With fixedPairings, a tie drawn from group or table places also keeps its teams once both are known; winner-of sides always follow. */
+export const resolveTies = (league: League): League => fillTies(league, Boolean(league.format.fixedPairings));
+function fillTies(league: League, keep: boolean): League {
   const done = (stages: TieStage[], group?: number) => {
     const ties = league.ties.filter((t) => stages.includes(t.stage) && (group === undefined || groupTeams(league, group).includes(t.a ?? "")));
     return ties.length > 0 && ties.every((t) => tieComplete(league.format, t, tieMatches(league, t.id)));
@@ -445,9 +509,31 @@ export function resolveTies(league: League): League {
   // In fixture order, so a crossover tie is filled before the table that depends on it.
   current.ties.forEach((t, i) => {
     if ((!t.seedA && !t.seedB) || tieMatches(league, t.id).length) return;
-    current.ties[i] = { ...t, a: t.seedA ? teamFor(t.seedA) : t.a, b: t.seedB ? teamFor(t.seedB) : t.b };
+    const held = (seed?: Seed) => keep && t.a && t.b && seed && seed.kind !== "winner";
+    current.ties[i] = { ...t, a: t.seedA && !held(t.seedA) ? teamFor(t.seedA) : t.a, b: t.seedB && !held(t.seedB) ? teamFor(t.seedB) : t.b };
   });
   return current;
+}
+
+export type PairingChange = { tieId: string; a: string | null; b: string | null; scored: boolean };
+/** With fixedPairings: drawn ties whose places now point at different teams (an earlier score was corrected). */
+export function pairingChanges(league: League): PairingChange[] {
+  if (!league.format.fixedPairings) return [];
+  const fresh = fillTies({ ...league, ties: league.ties.map((t) => (tieMatches(league, t.id).length ? t : { ...t, ...(t.seedA ? { a: null } : {}), ...(t.seedB ? { b: null } : {}) })) }, false);
+  return league.ties.flatMap((t) => {
+    if (!t.a || !t.b || (!t.seedA && !t.seedB) || [t.seedA, t.seedB].some((s) => s?.kind === "winner")) return [];
+    const scored = tieMatches(league, t.id).length > 0;
+    const f = fresh.ties.find((x) => x.id === t.id)!;
+    // A scored tie isn't refilled, so compare it with its places directly.
+    const now = scored ? fillTies({ ...league, ties: league.ties.map((x) => (x.id === t.id ? { ...x, a: null, b: null } : x)), matches: league.matches.filter((m) => m.tieId !== t.id) }, false).ties.find((x) => x.id === t.id)! : f;
+    return now.a !== t.a || now.b !== t.b ? [{ tieId: t.id, a: now.a, b: now.b, scored }] : [];
+  });
+}
+/** Re-pairs one flagged tie with the teams its places now point at. Only a tie with no score yet. */
+export function applyPairing(league: League, tieId: string): League {
+  const change = pairingChanges(league).find((c) => c.tieId === tieId && !c.scored);
+  if (!change) return league;
+  return resolveTies({ ...league, ties: league.ties.map((t) => (t.id === tieId ? { ...t, a: change.a, b: change.b } : t)), lineups: Object.fromEntries(Object.entries(league.lineups ?? {}).filter(([k]) => !k.startsWith(`${tieId}:`))) });
 }
 
 /** Saves one match result, replacing an earlier one, and moves teams into any ties it decides. */
@@ -513,7 +599,7 @@ export const lineupFilled = (league: League, tie: LeagueTie, side: "a" | "b") =>
 export const lineupComplete = (league: League, tie: LeagueTie, side: "a" | "b") =>
   league.format.disciplines.length > 0 && lineupFilled(league, tie, side) === league.format.disciplines.length;
 /** The matches in a team's line-up that break their "who can play" rule, one reason each. */
-export const lineupProblems = (league: League, tie: LeagueTie, side: "a" | "b", facts: FactsOf) => spotsProblems(league.format, lineupOf(league, tie, side).spots, facts);
+export const lineupProblems = (league: League, tie: LeagueTie, side: "a" | "b", facts?: FactsOf) => spotsProblems(league.format, lineupOf(league, tie, side).spots, facts);
 
 /** The round's lock-in time in milliseconds, or null when the host hasn't set one. */
 export const lockAt = (league: League, tie: Pick<LeagueTie, "round">): number | null => {
@@ -545,14 +631,14 @@ export function autoFillLineup(league: League, tie: LeagueTie, side: "a" | "b", 
     const earlier = league.ties.filter((t) => t.id !== tie.id && t.round < tie.round && (t.a === team.id || t.b === team.id)).sort((x, y) => y.round - x.round);
     for (const t of earlier) {
       const s = t.a === team.id ? "a" : "b";
-      if (lineupComplete(league, t, s) && !(facts && lineupProblems(league, t, s, facts).length)) return lineupOf(league, t, s).spots;
+      if (lineupComplete(league, t, s) && !lineupProblems(league, t, s, facts).length) return lineupOf(league, t, s).spots;
     }
   }
   const spots = Object.fromEntries(Object.entries(current).map(([id, ids]) => [id, [...ids]]));
   const used = new Map(team.playerIds.map((id): [string, number] => [id, 0]));
   Object.values(spots).flat().forEach((id) => used.set(id, (used.get(id) ?? 0) + 1));
   for (const d of league.format.disciplines) {
-    const fits = (others: string[]) => team.playerIds.filter((id) => !others.includes(id) && !(facts && seatProblem(d, others, id, facts))).sort((x, y) => used.get(x)! - used.get(y)!);
+    const fits = (others: string[]) => team.playerIds.filter((id) => !others.includes(id) && !(facts && seatProblem(d, others, id, facts)) && !playsElsewhere(league.format, spots, d.id, id)).sort((x, y) => used.get(x)! - used.get(y)!);
     const add = (id: string) => { spots[d.id].push(id); used.set(id, used.get(id)! + 1); };
     if (seatsOf(d) - spots[d.id].length === 2) {
       // Two places to fill: take the first player who leaves room for a partner, so a rule on the pair never strands one of them.
@@ -629,7 +715,7 @@ export function setLineup(league: League, tieId: string, side: "a" | "b", spots:
   const key = lineupKey(tieId, side);
   const prev = league.lineups?.[key];
   const draft: League = { ...league, lineups: { ...league.lineups, [key]: { spots } } };
-  const rec: LineupRec = { spots: lineupOf(draft, tie, side).spots, ...(prev?.changedAfterLock || isLocked(league, tie, now) ? { changedAfterLock: true } : {}), ...(facts && lineupProblems(draft, tie, side, facts).length ? { hostException: true } : {}) };
+  const rec: LineupRec = { spots: lineupOf(draft, tie, side).spots, ...(prev?.changedAfterLock || isLocked(league, tie, now) ? { changedAfterLock: true } : {}), ...(lineupProblems(draft, tie, side, facts).length ? { hostException: true } : {}) };
   return { ...league, lineups: { ...league.lineups, [key]: rec } };
 }
 /** Drops lock-in times, locks and line-ups that belong to rounds or ties no longer in the fixtures. */
@@ -692,7 +778,7 @@ export function saveTeamLineup(league: League, tieId: string, teamId: string, sp
   const prev = league.lineups?.[key];
   const draft: League = { ...league, lineups: { ...league.lineups, [key]: { spots } } };
   const clean = lineupOf(draft, tie, side).spots;
-  if (confirm && (!lineupComplete(draft, tie, side) || (facts && lineupProblems(draft, tie, side, facts).length))) return league;
+  if (confirm && (!lineupComplete(draft, tie, side) || lineupProblems(draft, tie, side, facts).length)) return league;
   const rec: LineupRec = confirm ? { spots: clean, confirmedAt: new Date(now).toISOString() } : { spots: clean, ...(prev?.confirmedAt || prev?.reopened ? { reopened: true } : {}) };
   return { ...league, lineups: { ...league.lineups, [key]: rec } };
 }
