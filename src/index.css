@@ -70,6 +70,15 @@
     --event-open: 142 71% 45%;
     --event-filling: 38 92% 50%;
     --event-full: 0 72% 51%;
+    /* Manual tournament live page (shared with the organiser app). */
+    --event-teal: 194 59% 36%;
+    --event-success: 152 52% 44%;
+    --event-success-text: 152 55% 63%;
+    --event-info: 205 78% 56%;
+    --event-medal-gold: 45 92% 58%;
+    --event-medal-silver: 210 14% 78%;
+    --event-medal-bronze: 26 60% 52%;
+    --event-tick-self: 205 12% 64%;
 
     /* Marketing/landing accent (home launcher, venue/host lead pages) — a
        distinct blue from the tournament flow's lime accent. */
@@ -152,4 +161,154 @@ input,
 select,
 textarea {
   font-size: 16px !important;
+}
+
+/* Profile and rating screens: the event theme on the shared UI kit (from the prototype). */
+.rating-rater {
+  --background: var(--event-ink);
+  --foreground: var(--event-on-ink);
+  --card: var(--event-ink-soft);
+  --card-foreground: var(--event-on-ink);
+  --primary: var(--event-accent);
+  --primary-foreground: var(--event-accent-foreground);
+  --secondary: 205 32% 20%;
+  --secondary-foreground: var(--event-on-ink);
+  --muted: 205 32% 20%;
+  --muted-foreground: var(--event-on-ink-muted);
+  --accent: 205 32% 23%;
+  --accent-foreground: var(--event-on-ink);
+  --border: 205 28% 25%;
+  --input: 205 28% 25%;
+  --ring: var(--event-accent);
+  --rater-emblem: linear-gradient(145deg, hsl(var(--event-on-ink) / 0.12), hsl(var(--event-on-ink) / 0.03));
+  --rater-hero-shade: linear-gradient(to top, hsl(var(--event-ink)) 5%, hsl(var(--event-ink) / 0.6) 55%, hsl(var(--event-ink) / 0.1));
+  letter-spacing: 0;
+}
+.rater-emblem { background: var(--rater-emblem); }
+.rater-hero-shade { background: var(--rater-hero-shade); }
+
+/* Registration (from the prototype): graphite canvas, paper-white text, blue commands. */
+.registration-demo {
+  --background: 222 22% 9%;
+  --foreground: 225 29% 97%;
+  --card: 212 19% 13%;
+  --card-foreground: 225 29% 97%;
+  --popover: 214 20% 16%;
+  --popover-foreground: 225 29% 97%;
+  --primary: 211 89% 61%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 214 20% 16%;
+  --secondary-foreground: 225 29% 95%;
+  --muted: 213 19% 19%;
+  --muted-foreground: 216 9% 67%;
+  --accent: 213 19% 18%;
+  --accent-foreground: 225 29% 97%;
+  --border: 210 13% 22%;
+  --input: 210 12% 27%;
+  --ring: 211 89% 61%;
+  --success: 150 57% 60%;
+  --destructive: 8 83% 69%;
+  --rd-warning: 38 89% 64%;
+  --rd-info: 213 88% 74%;
+  --radius: .5rem;
+  --registration-photo-shade: linear-gradient(0deg, hsl(var(--background)) 2%, hsl(var(--background) / .64) 45%, hsl(var(--background) / .08));
+  --rd-pass-lime: 77 90% 64%;
+  --rd-pass-mint: 155 75% 77%;
+  --rd-pass-ice: 195 86% 84%;
+  --rd-pass-ink: 170 36% 10%;
+  --rd-pass-gradient: linear-gradient(115deg, hsl(var(--rd-pass-lime)) 0%, hsl(var(--rd-pass-mint)) 56%, hsl(var(--rd-pass-ice)) 100%);
+  --rd-pass-shadow: 0 12px 32px -22px hsl(var(--rd-pass-mint) / .3);
+  --rd-confirm: 70.5 83.1% 65.1%;
+  --rd-confirm-hover: 70.6 86.3% 74.3%;
+  --rd-confirm-ink: 222 22% 9%;
+  --rd-step-gradient: linear-gradient(145deg, hsl(var(--primary) / .2), hsl(var(--primary) / .04));
+  --rd-step-success-gradient: linear-gradient(145deg, hsl(var(--success) / .2), hsl(var(--success) / .04));
+  --rd-choice-gradient: linear-gradient(145deg, hsl(var(--primary) / .12), hsl(var(--card)));
+  --rd-confirm-shadow: 0 6px 20px -12px hsl(var(--rd-confirm) / .5);
+  letter-spacing: 0;
+  font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+}
+.rd-player-pass { box-shadow: var(--rd-pass-shadow); }
+.rd-pass-face { background: var(--rd-pass-gradient); color: hsl(var(--rd-pass-ink)); }
+.rd-pass-soft { color: hsl(var(--rd-pass-ink) / .7); }
+.rd-pass-court { color: hsl(var(--rd-pass-ink) / .12); stroke-width: 1.2; }
+.rd-pass-perforation { border-color: hsl(var(--rd-pass-mint) / .32); }
+.registration-demo .rd-confirm { background: hsl(var(--rd-confirm)); color: hsl(var(--rd-confirm-ink)); box-shadow: var(--rd-confirm-shadow); }
+.registration-demo .rd-confirm:hover { background: hsl(var(--rd-confirm-hover)); }
+.rd-player-flow { color-scheme: dark; }
+.rd-player-flow .rd-step-symbol { background: var(--rd-step-gradient); color: hsl(var(--rd-info)); border: 1px solid hsl(var(--primary) / .2); }
+.rd-player-flow .rd-step-symbol-success { background: var(--rd-step-success-gradient); color: hsl(var(--success)); border-color: hsl(var(--success) / .2); }
+.rd-player-flow .rd-choice { background: hsl(var(--card)); transition: border-color .2s, background .2s, transform .2s; }
+.rd-player-flow .rd-choice:hover { border-color: hsl(var(--primary) / .45); }
+.rd-player-flow .rd-choice[aria-pressed='true'], .rd-player-flow label:has([role='checkbox'][data-state='checked']) { border-color: hsl(var(--primary) / .6); background: var(--rd-choice-gradient); }
+.rd-player-flow .rd-entry-card label:has([role='checkbox']), .rd-player-flow label:has([aria-label='Confirm participation and refund policy']) { background: transparent; }
+.rd-player-flow input:not([type='file']) { background-color: hsl(var(--card)); border-color: hsl(var(--input)); transition: border-color .2s, box-shadow .2s; letter-spacing: 0; }
+.rd-player-flow input:focus-visible { border-color: hsl(var(--primary) / .7); }
+.rd-player-flow .rd-entry-card input { background-color: transparent; }
+.rd-player-flow .rd-preselection { background: hsl(var(--rd-info) / .06); border-color: hsl(var(--rd-info) / .25); }
+.rd-player-flow .rd-verified { color: hsl(var(--success)); }
+.rd-player-flow .rd-rating-note { color: hsl(var(--rd-warning)); border-left: 2px solid hsl(var(--rd-warning) / .5); padding-left: 12px; }
+.rd-player-flow .rd-estimate { background: var(--rd-step-gradient); border-color: hsl(var(--primary) / .22); }
+.rd-player-flow [role='alert'] { border: 1px solid hsl(var(--destructive) / .25); background: hsl(var(--destructive) / .07); border-radius: 8px; padding: 10px 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .rd-player-flow .rd-step-enter { animation: rd-arrive .32s ease-out both; }
+  .rd-player-flow button:active:not(:disabled) { transform: translateY(1px); }
+  .rd-player-flow .rd-progress { transition: background-color .25s; }
+  @keyframes rd-arrive { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+}
+.rd-entry-card {
+  border: 1px solid hsl(var(--primary) / .28);
+  background:
+    radial-gradient(120% 90% at 0% 0%, hsl(var(--primary) / .22), transparent 60%),
+    linear-gradient(160deg, hsl(216 34% 17%), hsl(220 26% 12%));
+  box-shadow: 0 24px 48px -24px hsl(var(--primary) / .45), inset 0 1px 0 hsl(0 0% 100% / .06);
+}
+.rd-status { display: inline-flex; align-items: center; min-height: 24px; border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.rd-status-neutral { background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); }
+.rd-status-info { background: hsl(var(--rd-info) / .15); color: hsl(var(--rd-info)); }
+.rd-status-success { background: hsl(var(--success) / .15); color: hsl(var(--success)); }
+.rd-status-warning { background: hsl(var(--rd-warning) / .15); color: hsl(var(--rd-warning)); }
+.rd-status-danger { background: hsl(var(--destructive) / .15); color: hsl(var(--destructive)); }
+.rd-dot-warning { background: hsl(var(--rd-warning)); }
+.rd-scroll { scrollbar-width: none; }
+.rd-scroll::-webkit-scrollbar { display: none; }
+.registration-photo-shade { background: var(--registration-photo-shade); }
+.registration-demo input, .registration-demo textarea { font-size: 16px; }
+.registration-demo button:not([role='checkbox']):not([role='switch']) { min-height: 44px; }
+.registration-demo [role='tablist'] { scrollbar-width: none; }
+.registration-demo [role='tablist']::-webkit-scrollbar { display: none; }
+
+
+/* Player sign-in: Court Collective glass treatment, scoped away from venue/admin auth. */
+.player-signin {
+  --background: 220 13% 4%;
+  --foreground: 0 0% 100%;
+  --primary: 74 92% 55%;
+  --primary-foreground: 220 13% 4%;
+  --secondary: 220 8% 14%;
+  --secondary-foreground: 0 0% 100%;
+  --accent: 220 8% 18%;
+  --accent-foreground: 0 0% 100%;
+  --muted-foreground: 220 6% 68%;
+  --border: 220 7% 22%;
+  --input: 220 7% 26%;
+  --ring: 74 92% 55%;
+  --signin-backdrop: linear-gradient(165deg, hsl(var(--background)), hsl(220 8% 9%) 50%, hsl(var(--background)));
+  --signin-glass: linear-gradient(145deg, hsl(var(--foreground) / .11), hsl(var(--foreground) / .03) 45%, hsl(var(--foreground) / .06));
+  --signin-shadow: inset 0 1px 0 hsl(var(--foreground) / .22), 0 24px 48px -28px hsl(var(--background));
+  background: var(--signin-backdrop);
+  font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0;
+  color-scheme: dark;
+}
+.player-signin-card {
+  border-radius: 28px;
+  border: 1px solid hsl(var(--foreground) / .12);
+  background: var(--signin-glass);
+  box-shadow: var(--signin-shadow);
+  -webkit-backdrop-filter: blur(36px) saturate(1.4);
+  backdrop-filter: blur(36px) saturate(1.4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .player-signin-step { animation: rd-arrive .25s ease-out both; }
 }
