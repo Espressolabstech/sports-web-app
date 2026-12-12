@@ -19,6 +19,18 @@ export default function LeagueTable() {
   const rows = view !== "all" && group >= 0 && group < groups ? groupTable(league, group) : combinedTable(league);
   // Head-to-head events (Pickleball Launchpad) show their rulebook's columns: match wins and bonuses instead of PD.
   const rulebook = league.format.tiebreak === "headToHead";
+  // What each column means, in this event's own numbers.
+  const { disciplines, tieBonus, bonusRule } = league.format;
+  const each = disciplines.length && disciplines.every((d) => d.points === disciplines[0].points) ? `${disciplines[0].points} per match won` : "the points for each match won";
+  const key: [string, string][] = [
+    ["P", "ties played"],
+    ["W", "ties won"],
+    ...(rulebook ? [
+      ["MW", `matches won, out of the ${disciplines.length} in each tie`],
+      ["B", `bonus points, the +${tieBonus} for winning a tie${bonusRule === "sweep" ? ` ${disciplines.length}–0` : ""}`],
+    ] as [string, string][] : [["PD", "games won minus games lost"]] as [string, string][]),
+    ["Pts", `total points, which is ${each}${tieBonus ? `, plus ${rulebook ? "B" : "any tie bonus"}` : ""}`],
+  ];
   const winner = teamById(champion(league));
   const tabs: [string, string][] = [["all", "Combined"], ...Array.from({ length: groups }, (_, g): [string, string] => [String(g), `Group ${g + 1}`])];
 
@@ -85,6 +97,14 @@ export default function LeagueTable() {
           </tbody>
         </table>
       </Panel>
+      <dl aria-label="What the columns mean" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px] leading-snug" style={onInkMuted}>
+        {key.map(([short, meaning]) => (
+          <div key={short} className="contents">
+            <dt className="font-semibold uppercase" style={onInk}>{short}</dt>
+            <dd>{meaning}</dd>
+          </div>
+        ))}
+      </dl>
       <p className="text-[12.5px] leading-snug" style={onInkMuted}>{rulebook
         ? `Level on points? Ties won decide it, then the result between the two teams. Teams still level (they never met, or three or more) are marked “=” and a tie-breaker match decides.`
         : "Level on points? Ties won decide it, then matches won, then match points difference, then PD (games won minus games lost)."}</p>
