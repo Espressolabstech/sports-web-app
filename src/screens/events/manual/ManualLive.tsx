@@ -8,7 +8,7 @@ import { format } from "date-fns";
 import { AnimatedLoader } from "../../../components/AnimatedLoader";
 import { useEventLive } from "../../../lib/auction-live";
 import { canViewLineups, formatSports, lineupOf, matchProblems, roundName, seedLabel, tickLocks, tieMatches, tieScore, tieStatus, type FactsOf, type LeagueTeam, type LeagueTie } from "./lib/team-league";
-import { CardsScope, PlayerCard, type SportKey } from "./player-cards";
+import { CardsScope, PlayerCard, cardSportFromLevel, type SportKey } from "./player-cards";
 import { SponsorRotator } from "./SponsorRotator";
 import { dashBg } from "./host-dashboard-ui";
 import LeagueTable from "./LeagueTable";
@@ -22,11 +22,14 @@ const SIDES: Side[] = ["a", "b"];
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
 const pill = "inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-bold uppercase tracking-[0.08em]";
 
-/** The public player as a card: name, photo and gender only. */
-const toEntry = (p: ManualPublicPlayer): LeagueEntry => ({
-  player: { id: p.id, name: p.name, photo: p.photoUrl, gender: p.gender ?? undefined, events: 0, sports: {} },
+/** The public player as a card: name, photo, gender and their rating in the sports this event plays. */
+const toEntry = (p: ManualPublicPlayer, sports: SportKey[]): LeagueEntry => ({
+  player: {
+    id: p.id, name: p.name, photo: p.photoUrl, gender: p.gender ?? undefined, events: 0,
+    sports: Object.fromEntries(sports.map((k) => [k, cardSportFromLevel(k === "pd" ? p.padelLevel : p.pickleballLevel, k)])),
+  },
   event: {},
-});
+} as LeagueEntry);
 
 /** A team's logo, or its initials in its own colour; a dashed ring while the side is still to be decided. */
 function Badge({ team, size = 48 }: { team?: LeagueTeam; size?: number }) {
@@ -55,7 +58,7 @@ export default function ManualLive() {
   useEventLive(slug || null, () => queryClient.invalidateQueries({ queryKey: ["manual-league-public", slug] }));
   const now = useNow();
   // Read-only: a round whose lock-in time has passed shows as locked here before the server's next tick.
-  // The public view has each player's gender only: enough for gender rules; the server checks levels with everything it knows.
+  // Gender only here: enough for gender rules; the server checks levels with everything it knows.
   const facts = useMemo((): FactsOf => {
     const byId = new Map((data?.players ?? []).map((p) => [p.id, p.gender]));
     return (id) => { const g = (byId.get(id) ?? "").trim().toLowerCase(); return { gender: g === "m" || g === "male" ? "Male" : g === "f" || g === "female" ? "Female" : g ? "Other" : undefined }; };
@@ -64,8 +67,8 @@ export default function ManualLive() {
 
   const ctx = useMemo((): LeagueCtx | null => {
     if (!data || !league) return null;
-    const entries = new Map(data.players.map((p) => [p.id, toEntry(p)]));
     const sports = formatSports(league.format).map((sport): SportKey => (sport === "Padel" ? "pd" : "pb"));
+    const entries = new Map(data.players.map((p) => [p.id, toEntry(p, sports)]));
     return {
       league, sports,
       entryOf: (id) => entries.get(id),

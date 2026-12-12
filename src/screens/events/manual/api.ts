@@ -18,7 +18,7 @@ export type ManualPublicEvent = {
     phase: string;
 };
 
-export type ManualPublicPlayer = { id: string; name: string; photoUrl: string | null; gender: string | null };
+export type ManualPublicPlayer = { id: string; name: string; photoUrl: string | null; gender: string | null; padelLevel?: string | null; pickleballLevel?: string | null };
 
 export type ManualPublicView = { event: ManualPublicEvent; sponsors: EventSponsor[]; league: League; players: ManualPublicPlayer[] };
 
