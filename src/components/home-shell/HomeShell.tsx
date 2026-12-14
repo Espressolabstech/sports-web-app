@@ -19,7 +19,7 @@ const ORBS = [
     { side: 'right', off: '-8rem', top: '156rem', size: '20rem', tone: LIME, a: 0.08 },
 ];
 
-export function HomeShell({ back, children }: { back?: boolean | string; children: ReactNode }) {
+export function HomeShell({ back, signIn = true, children }: { back?: boolean | string; signIn?: boolean; children: ReactNode }) {
     return (
         <div className="pp-home">
             <div className="pp-orbs" aria-hidden="true">
@@ -37,9 +37,11 @@ export function HomeShell({ back, children }: { back?: boolean | string; childre
                     <Link to="/" className="pp-logo" aria-label="PlayPass home">
                         <Logo />
                     </Link>
-                    <Link to="/login" className="pp-signin">
-                        Sign in
-                    </Link>
+                    {signIn && (
+                        <Link to="/login" className="pp-signin">
+                            Sign in
+                        </Link>
+                    )}
                 </header>
                 {children}
             </div>

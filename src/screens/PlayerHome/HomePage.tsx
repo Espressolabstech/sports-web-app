@@ -58,8 +58,9 @@ export default function HomePage() {
   const liveCount = listed.filter((e) => e.phase === "live").length;
   const openCount = listed.filter((e) => e.phase === "upcoming").length;
 
+  // Sign in is off here for now: remove signIn={false} to bring it back.
   return (
-    <HomeShell>
+    <HomeShell signIn={false}>
       <main>
         <div className="pp-top">
           <section className="pp-sec pp-hero">
